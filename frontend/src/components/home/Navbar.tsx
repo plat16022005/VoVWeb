@@ -19,6 +19,7 @@ const NAV_ITEMS = [
   { label: "Bảng Chiến Tích", href: "#leaderboard", isRoute: false },
   { label: "Phúc Lợi", href: "#milestones", isRoute: false },
   { label: "Sự Kiện", href: "/events", isRoute: true },
+  { label: "Hỗ Trợ", href: "/support", isRoute: true },
 ] as const;
 
 export default function Navbar({

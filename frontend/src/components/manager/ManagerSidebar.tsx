@@ -110,6 +110,10 @@ export default function ManagerSidebar({
     hasPermission(currentUser, "support.player.view") ||
     hasPermission(currentUser, "support.player.revoke_item");
 
+  const hasTicketAccess =
+    hasPermission(currentUser, "support.ticket.view") ||
+    hasPermission(currentUser, "support.ticket.process");
+
   const contentChildren: SidebarChildItem[] = [
     ...(hasBlogAccess || hasFacebookAccess
       ? [{ id: "content-overview", title: "Tổng Quan Nội Dung", href: "/manager/contents" }]
@@ -168,6 +172,15 @@ export default function ManagerSidebar({
             id: "sp-activity",
             title: "Nhật Ký Hoạt Động Người Chơi",
             href: "/manager/support/activity",
+          },
+        ]
+      : []),
+    ...(hasTicketAccess
+      ? [
+          {
+            id: "sp-tickets",
+            title: "Phiếu Báo Lỗi & Hỗ Trợ",
+            href: "/manager/support/tickets",
           },
         ]
       : []),

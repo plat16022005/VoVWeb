@@ -27,6 +27,13 @@ export interface ItemIconPresignResult {
     contentType: 'image/png' | 'image/jpeg' | 'image/webp';
     expiresInSeconds: number;
 }
+export interface TicketImagePresignResult {
+    uploadUrl: string;
+    publicUrl: string;
+    key: string;
+    contentType: string;
+    expiresInSeconds: number;
+}
 export interface DeleteR2ObjectsResult {
     deletedKeys: string[];
     failedKeys: string[];
@@ -50,4 +57,10 @@ export declare class GachaR2Service {
     createItemIconPresignUrl(input: CreateItemIconPresignInput): ItemIconPresignResult;
     deleteItemIconObjects(keys: string[]): Promise<DeleteR2ObjectsResult>;
     private deleteSingleObject;
+    createTicketImagePresignUrl(uid: string, input: {
+        fileName?: string;
+        contentType: string;
+        fileSize?: number;
+    }): TicketImagePresignResult;
+    isOwnTicketImageUrl(uid: string, url: string): boolean;
 }

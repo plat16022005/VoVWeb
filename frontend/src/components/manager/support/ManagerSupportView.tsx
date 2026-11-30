@@ -6,8 +6,9 @@ import { hasPermission } from "@/data/permissions";
 import SystemMailManager from "./SystemMailManager";
 import PlayerDataManager from "./PlayerDataManager";
 import PlayerActivityLogsManager from "./PlayerActivityLogsManager";
+import TicketSupportManager from "./TicketSupportManager";
 
-export type SupportSubTab = "mail" | "players" | "activity";
+export type SupportSubTab = "mail" | "players" | "activity" | "tickets";
 
 export default function ManagerSupportView({
   initialSubTab = "mail",
@@ -47,6 +48,10 @@ export default function ManagerSupportView({
     hasPermission(currentUser, "support.player.activity_logs") ||
     hasPlayerDataAccess;
 
+  const canProcessTicket = hasPermission(currentUser, "support.ticket.process");
+  const hasTicketAccess =
+    hasPermission(currentUser, "support.ticket.view") || canProcessTicket;
+
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 4000);
@@ -55,7 +60,8 @@ export default function ManagerSupportView({
   if (
     (initialSubTab === "mail" && !hasMailAccess) ||
     (initialSubTab === "players" && !hasPlayerDataAccess) ||
-    (initialSubTab === "activity" && !hasPlayerActivityLogsAccess)
+    (initialSubTab === "activity" && !hasPlayerActivityLogsAccess) ||
+    (initialSubTab === "tickets" && !hasTicketAccess)
   ) {
     return (
       <div className="py-20 p-8 rounded-3xl bg-[#090d24]/90 border border-amber-500/30 text-center space-y-3">
@@ -94,6 +100,21 @@ export default function ManagerSupportView({
       {initialSubTab === "players" && (
         <PlayerDataManager
           canRevoke={canRevokePlayerItem}
+          onNotify={showToast}
+        />
+      )}
+
+      {initialSubTab === "tickets" && (
+        <TicketSupportManager
+          permissions={{
+            canProcess: canProcessTicket,
+            canViewPlayer: hasPlayerDataAccess,
+            canViewLogs: hasPlayerActivityLogsAccess,
+            canRevoke: canRevokePlayerItem,
+            canSendNotice,
+            canSendPersonalReward,
+            canForgeEquipment,
+          }}
           onNotify={showToast}
         />
       )}
