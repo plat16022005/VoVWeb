@@ -221,6 +221,43 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
 
+    // Phiếu hỗ trợ người chơi (Tickets).
+    // Backend thường ghi bằng service account (bỏ qua rules); khi chạy chỉ với ID token người dùng
+    // thì các quy tắc dưới đây vẫn đảm bảo người chơi chỉ thao tác trên phiếu của chính mình.
+    match /Tickets/{ticketId} {
+      allow read: if request.auth != null
+        && (resource.data.PlayerUid == request.auth.uid || isAdminOrManager());
+
+      // Người chơi chỉ tạo phiếu của chính mình, luôn ở trạng thái mở.
+      allow create: if request.auth != null
+        && request.resource.data.PlayerUid == request.auth.uid
+        && request.resource.data.Status == 'OPEN'
+        && request.resource.data.Priority == 'NORMAL';
+
+      // Nhân sự cập nhật tự do. Người chơi chỉ được tăng số lượt trao đổi
+      // và thời gian cập nhật, khi phiếu chưa đóng.
+      allow update: if isAdminOrManager()
+        || (request.auth != null
+            && resource.data.PlayerUid == request.auth.uid
+            && !(resource.data.Status in ['RESOLVED', 'REJECTED'])
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['ReplyCount', 'UpdatedAt']));
+      allow delete: if false;
+
+      match /Replies/{replyId} {
+        allow read: if request.auth != null
+          && (isAdminOrManager()
+              || (get(/databases/$(database)/documents/Tickets/$(ticketId)).data.PlayerUid == request.auth.uid
+                  && resource.data.IsInternal == false));
+        allow create: if isAdminOrManager()
+          || (request.auth != null
+              && get(/databases/$(database)/documents/Tickets/$(ticketId)).data.PlayerUid == request.auth.uid
+              && request.resource.data.AuthorRole == 'Player'
+              && request.resource.data.IsInternal == false);
+        allow update, delete: if false;
+      }
+    }
+
     // Nhật ký kiểm toán quản trị CMS (AdminAuditLogs): Bảo vệ thông tin nhạy cảm (UpdatedBy, Email Admin...)
     // Chỉ Admin hoặc Manager mới có quyền đọc và ghi (Zero-Trust)
     match /AdminAuditLogs/{document=**} {

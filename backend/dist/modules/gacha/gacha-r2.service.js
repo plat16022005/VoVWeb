@@ -5,10 +5,18 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 import { BadRequestException, Injectable, InternalServerErrorException, } from '@nestjs/common';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { VALID_ID_REGEX } from './gacha.validation.js';
 const MAX_BANNER_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_ITEM_ICON_BYTES = 5 * 1024 * 1024;
+const MAX_TICKET_IMAGE_BYTES = 5 * 1024 * 1024;
+const TICKET_IMAGE_TYPES = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+};
+const SAFE_UID_SEGMENT_REGEX = /^[A-Za-z0-9_-]{6,128}$/;
 const PRESIGN_EXPIRES_SECONDS = 300;
 const EMPTY_SHA256_HEX = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const SAFE_KEY_REGEX = /^banners\/[a-z0-9_]+\/[a-zA-Z0-9_.-]+$/;
@@ -356,6 +364,84 @@ let GachaR2Service = class GachaR2Service {
         if (!response.ok && response.status !== 404) {
             throw new Error(`R2 delete failed with HTTP ${response.status}`);
         }
+    }
+    createTicketImagePresignUrl(uid, input) {
+        if (!SAFE_UID_SEGMENT_REGEX.test(uid)) {
+            throw new BadRequestException('Tài khoản không hợp lệ.');
+        }
+        const rawType = (input.contentType ?? '').trim().toLowerCase();
+        const extension = TICKET_IMAGE_TYPES[rawType];
+        if (!extension) {
+            throw new BadRequestException('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.');
+        }
+        const lowerName = (input.fileName ?? '').trim().toLowerCase();
+        if (lowerName) {
+            const okExt = lowerName.endsWith(`.${extension}`) ||
+                (extension === 'jpg' && lowerName.endsWith('.jpeg'));
+            if (!okExt) {
+                throw new BadRequestException('Phần mở rộng tệp không khớp với định dạng ảnh đã chọn.');
+            }
+        }
+        if (typeof input.fileSize !== 'number' ||
+            !Number.isFinite(input.fileSize) ||
+            input.fileSize <= 0) {
+            throw new BadRequestException('Kích thước ảnh không hợp lệ.');
+        }
+        if (input.fileSize > MAX_TICKET_IMAGE_BYTES) {
+            throw new BadRequestException('Mỗi ảnh tối đa 5MB.');
+        }
+        const config = this.getConfig();
+        const key = `tickets/${uid}/${Date.now()}_${randomBytes(4).toString('hex')}.${extension}`;
+        const host = `${config.accountId}.r2.cloudflarestorage.com`;
+        const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
+        const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
+        const region = 'auto';
+        const service = 's3';
+        const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+        const queryEntries = [
+            ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+            ['X-Amz-Credential', `${config.accessKeyId}/${credentialScope}`],
+            ['X-Amz-Date', amzDate],
+            ['X-Amz-Expires', String(PRESIGN_EXPIRES_SECONDS)],
+            ['X-Amz-SignedHeaders', 'content-type;host'],
+        ];
+        queryEntries.sort(([a], [b]) => a.localeCompare(b));
+        const canonicalQueryString = queryEntries
+            .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
+            .join('&');
+        const canonicalRequest = [
+            'PUT',
+            canonicalUri,
+            canonicalQueryString,
+            `content-type:${rawType}\nhost:${host}\n`,
+            'content-type;host',
+            'UNSIGNED-PAYLOAD',
+        ].join('\n');
+        const stringToSign = [
+            'AWS4-HMAC-SHA256',
+            amzDate,
+            credentialScope,
+            sha256Hex(canonicalRequest),
+        ].join('\n');
+        const signature = createHmac('sha256', deriveSigningKey(config.secretAccessKey, dateStamp, region, service))
+            .update(stringToSign)
+            .digest('hex');
+        return {
+            uploadUrl: `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`,
+            publicUrl: `${config.publicUrl}/${key}`,
+            key,
+            contentType: rawType,
+            expiresInSeconds: PRESIGN_EXPIRES_SECONDS,
+        };
+    }
+    isOwnTicketImageUrl(uid, url) {
+        if (!SAFE_UID_SEGMENT_REGEX.test(uid) || typeof url !== 'string') {
+            return false;
+        }
+        const prefix = `${this.getConfig().publicUrl}/tickets/${uid}/`;
+        if (!url.startsWith(prefix))
+            return false;
+        return /^[a-zA-Z0-9_.-]+$/.test(url.slice(prefix.length));
     }
 };
 GachaR2Service = __decorate([

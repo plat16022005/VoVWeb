@@ -17,7 +17,8 @@ export type ManagerSectionKey =
   | "events:giftcodes"
   | "support:mail"
   | "support:players"
-  | "support:activity";
+  | "support:activity"
+  | "support:tickets";
 
 interface ManagerHeaderProps {
   currentTab: ManagerTab;
@@ -101,6 +102,12 @@ const SECTION_META: Record<
     title: "Dữ Liệu & Túi Đồ Người Chơi Theo Máy Chủ",
     subtitle:
       "Tra cứu hồ sơ nhân vật, cấp độ, lực chiến, số dư tiền tệ, kho tướng, trang bị, tiến trình vượt ải và kiểm tra / thu hồi vật phẩm trong túi đồ.",
+  },
+  "support:tickets": {
+    group: "Hỗ Trợ Người Chơi",
+    title: "Phiếu Báo Lỗi & Yêu Cầu Hỗ Trợ",
+    subtitle:
+      "Tiếp nhận phiếu được Quản Trị Viên chuyển giao, đối chiếu nhật ký hoạt động, thu hồi hoặc đền bù qua hòm thư và cập nhật kết quả đóng phiếu.",
   },
   "support:activity": {
     group: "Hỗ Trợ Người Chơi",

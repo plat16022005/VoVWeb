@@ -12,6 +12,7 @@ export interface SubPermission {
     | "giftcode"
     | "mail"
     | "player"
+    | "ticket"
     | "general";
   categoryTitle: string;
 }
@@ -312,6 +313,21 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
         description: "Quyền nhạy cảm cho phép trừ số lượng hoặc xóa vật phẩm trong túi đồ, thu hồi trang bị thực thể (tự động tháo khỏi tướng đang mặc) kèm lý do kiểm toán.",
         category: "player",
         categoryTitle: "Dữ Liệu & Túi Đồ Người Chơi (Theo Máy Chủ)",
+      },
+      // Nhánh 3: Phiếu Báo Lỗi / Yêu Cầu Hỗ Trợ Của Người Chơi
+      {
+        id: "support.ticket.view",
+        title: "Xem Phiếu Hỗ Trợ Được Chuyển Giao",
+        description: "Xem danh sách, nội dung, trao đổi và tiến độ của các phiếu báo lỗi do Quản Trị Viên chuyển cho tài khoản này.",
+        category: "ticket",
+        categoryTitle: "Phiếu Báo Lỗi & Yêu Cầu Hỗ Trợ",
+      },
+      {
+        id: "support.ticket.process",
+        title: "Tiếp Nhận, Phản Hồi & Đóng Phiếu Hỗ Trợ",
+        description: "Nhận xử lý phiếu được giao, phản hồi người chơi, ghi chú nội bộ, chọn phương án giải quyết và cập nhật kết quả đóng phiếu. Cho phép được Quản Trị Viên chuyển giao phiếu.",
+        category: "ticket",
+        categoryTitle: "Phiếu Báo Lỗi & Yêu Cầu Hỗ Trợ",
       },
     ],
   },

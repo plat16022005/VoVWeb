@@ -14,6 +14,7 @@ import ItemLogsTable from "./ItemLogsTable";
 import GiftcodeLogsTable from "./GiftcodeLogsTable";
 import MailLogsTable from "./MailLogsTable";
 import PlayerDataLogsTable from "./PlayerDataLogsTable";
+import TicketLogsTable from "./TicketLogsTable";
 import { soundEngine } from "@/services/audio.service";
 
 type ActiveLogTab =
@@ -28,7 +29,8 @@ type ActiveLogTab =
   | "events"
   | "giftcodes"
   | "mail"
-  | "playerdata";
+  | "playerdata"
+  | "tickets";
 
 interface LogCategoryGroup {
   groupName: string;
@@ -135,6 +137,12 @@ export default function AdminLogsView() {
           label: "Dữ Liệu & Túi Đồ Người Chơi",
           badge: "Inventory Audit",
           description: "Kiểm tra túi đồ, thu hồi và xóa vật phẩm / trang bị của người chơi theo máy chủ",
+        },
+        {
+          id: "tickets",
+          label: "Phiếu Báo Lỗi & Hỗ Trợ",
+          badge: "Ticket Audit",
+          description: "Tiếp nhận, đổi ưu tiên, chuyển giao, xử lý và đóng phiếu hỗ trợ của người chơi",
         },
       ],
     },
@@ -376,6 +384,7 @@ export default function AdminLogsView() {
             {activeTab === "giftcodes" && <GiftcodeLogsTable />}
             {activeTab === "mail" && <MailLogsTable />}
             {activeTab === "playerdata" && <PlayerDataLogsTable />}
+          {activeTab === "tickets" && <TicketLogsTable />}
           </div>
         </main>
 

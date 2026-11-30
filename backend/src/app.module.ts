@@ -10,6 +10,7 @@ import { ItemsModule } from './modules/items/items.module.js';
 import { GiftcodesModule } from './modules/giftcodes/giftcodes.module.js';
 import { MailModule } from './modules/mail/mail.module.js';
 import { PlayerDataModule } from './modules/player-data/player-data.module.js';
+import { TicketsModule } from './modules/tickets/tickets.module.js';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { PlayerDataModule } from './modules/player-data/player-data.module.js';
     GiftcodesModule,
     MailModule,
     PlayerDataModule,
+    TicketsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

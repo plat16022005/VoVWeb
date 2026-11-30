@@ -27,6 +27,8 @@ interface ComposeMailModalProps {
   isOpen: boolean;
   initialServerId?: string;
   initialOpenForge?: boolean;
+  // Mã phiếu hỗ trợ gắn sẵn vào thư (đền bù theo phiếu).
+  initialReferenceTicketId?: string;
   canSendNotice: boolean;
   canSendPersonalReward: boolean;
   canSendGlobalReward: boolean;
@@ -52,6 +54,7 @@ export default function ComposeMailModal(props: ComposeMailModalProps) {
       key={`${props.initialServerId || "default"}_${props.initialOpenForge ? "forge" : "std"}`}
       initialServerId={props.initialServerId}
       initialOpenForge={props.initialOpenForge}
+      initialReferenceTicketId={props.initialReferenceTicketId}
       canSendNotice={props.canSendNotice}
       canSendPersonalReward={props.canSendPersonalReward}
       canSendGlobalReward={props.canSendGlobalReward}
@@ -67,6 +70,7 @@ export default function ComposeMailModal(props: ComposeMailModalProps) {
 function ComposeMailModalContent({
   initialServerId,
   initialOpenForge = false,
+  initialReferenceTicketId = "",
   canSendNotice,
   canSendPersonalReward,
   canSendGlobalReward,
@@ -100,7 +104,7 @@ function ComposeMailModalContent({
   );
   const [isForgeModalOpen, setIsForgeModalOpen] =
     useState<boolean>(initialOpenForge);
-  const [referenceTicketId, setReferenceTicketId] = useState("");
+  const [referenceTicketId, setReferenceTicketId] = useState(initialReferenceTicketId);
   const [expiresAt, setExpiresAt] = useState(() => getDefaultExpiryLocal(30));
 
   // Global target servers (ALL or multi-select)
