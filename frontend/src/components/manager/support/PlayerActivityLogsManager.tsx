@@ -10,6 +10,7 @@ import {
 import { soundEngine } from "@/services/audio.service";
 import PlayerActivityLogsPanel from "./PlayerActivityLogsPanel";
 import PlayerServerDetailModal from "./PlayerServerDetailModal";
+import { ServerSelector } from "../common/ServerSelector";
 
 interface PlayerActivityLogsManagerProps {
   canViewPlayerDetail: boolean;
@@ -140,44 +141,14 @@ export default function PlayerActivityLogsManager({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {loadingServers ? (
-              <span className="text-xs font-mono text-slate-400">
-                Đang nạp danh sách máy chủ...
-              </span>
-            ) : (
-              servers.map((srv) => {
-                const active = selectedServerId === srv.ServerId;
-                return (
-                  <button
-                    key={srv.ServerId}
-                    type="button"
-                    onClick={() => handleSelectServer(srv.ServerId)}
-                    className={`px-4 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer flex items-center gap-2 ${
-                      active
-                        ? "bg-gradient-to-r from-[#3fe9d6] to-[#0ea5e9] text-[#050814] border-[#3fe9d6] shadow-[0_0_20px_rgba(63,233,214,0.3)]"
-                        : "bg-[#060814] text-slate-300 border-white/10 hover:border-[#3fe9d6]/40 hover:text-white"
-                    }`}
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        active ? "bg-[#050814]" : "bg-emerald-400"
-                      }`}
-                    />
-                    <span>{srv.Name}</span>
-                    <span
-                      className={`px-1.5 py-0.2 rounded text-[10px] ${
-                        active
-                          ? "bg-black/20 text-[#050814]"
-                          : "bg-white/5 text-slate-400"
-                      }`}
-                    >
-                      {srv.ServerId.toUpperCase()}
-                    </span>
-                  </button>
-                );
-              })
-            )}
+          <div className="shrink-0">
+            <ServerSelector
+              servers={servers}
+              selectedServerId={selectedServerId}
+              onSelect={handleSelectServer}
+              loading={loadingServers}
+              align="right"
+            />
           </div>
         </div>
 

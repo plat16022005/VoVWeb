@@ -14,6 +14,7 @@ import {
 } from "@/services/giftcodes.service";
 import { getItemRarityMeta, getItemTypeMeta } from "@/services/itemConfig.service";
 import { soundEngine } from "@/services/audio.service";
+import { ServerMultiSelector } from "../common/ServerSelector";
 
 interface GiftcodeFormModalProps {
   isOpen: boolean;
@@ -190,8 +191,6 @@ function GiftcodeFormModalContent({
     }
     return filteredRefItems[0]?.ItemId || "";
   }, [selectedRefItemId, filteredRefItems]);
-
-  const isAllServers = allowedServers.includes("ALL");
 
   const handleToggleServer = (serverId: string) => {
     soundEngine.playClick();
@@ -835,37 +834,12 @@ function GiftcodeFormModalContent({
                 <label className="block text-[11px] font-mono text-slate-300">
                   Máy Chủ Áp Dụng
                 </label>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleServer("ALL")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-mono border cursor-pointer transition-all ${
-                      isAllServers
-                        ? "bg-[#3fe9d6]/20 border-[#3fe9d6] text-[#3fe9d6] font-bold"
-                        : "bg-[#090d24] border-white/15 text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    Tất Cả Cụm Máy Chủ (ALL)
-                  </button>
-                  {referenceServers.map((srv) => {
-                    const checked =
-                      !isAllServers && allowedServers.includes(srv.ServerId);
-                    return (
-                      <button
-                        key={srv.ServerId}
-                        type="button"
-                        onClick={() => handleToggleServer(srv.ServerId)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono border cursor-pointer transition-all ${
-                          checked
-                            ? "bg-[#f5c767]/20 border-[#f5c767] text-[#f5c767] font-bold"
-                            : "bg-[#090d24] border-white/15 text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        {srv.Name} ({srv.ServerId})
-                      </button>
-                    );
-                  })}
-                </div>
+                <ServerMultiSelector
+                  servers={referenceServers}
+                  selectedServerIds={allowedServers}
+                  onToggle={handleToggleServer}
+                  align="left"
+                />
               </div>
             </div>
 

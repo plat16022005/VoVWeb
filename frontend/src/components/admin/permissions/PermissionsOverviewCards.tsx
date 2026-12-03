@@ -31,7 +31,7 @@ export default function PermissionsOverviewCards({
       badgeColor: "text-[#3fe9d6] bg-[#3fe9d6]/10 border-[#3fe9d6]/30",
     },
     {
-      title: "Đã Cấp Quản Lý Nội Dung",
+      title: "Đã Phân Quyền",
       value: assignedManagers,
       subtext: "Được kích hoạt nhóm chức năng",
       icon: (
