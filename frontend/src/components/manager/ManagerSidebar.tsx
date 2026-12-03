@@ -21,7 +21,6 @@ interface SidebarNavGroup {
   id: ManagerTab;
   title: string;
   href?: string;
-  accent: "gold" | "cyan" | "emerald";
   icon: React.ReactNode;
   children?: SidebarChildItem[];
 }
@@ -191,7 +190,6 @@ export default function ManagerSidebar({
       id: "overview",
       title: "Tổng Quan Vận Hành",
       href: "/manager",
-      accent: "cyan",
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
@@ -203,7 +201,6 @@ export default function ManagerSidebar({
           {
             id: "content" as ManagerTab,
             title: "Quản Lý Nội Dung",
-            accent: "gold" as const,
             children: contentChildren,
             icon: (
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -218,7 +215,6 @@ export default function ManagerSidebar({
           {
             id: "gamedata" as ManagerTab,
             title: "Dữ Liệu Game",
-            accent: "cyan" as const,
             children: gameDataChildren,
             icon: (
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -233,7 +229,6 @@ export default function ManagerSidebar({
           {
             id: "events" as ManagerTab,
             title: "Quản Lý Sự Kiện",
-            accent: "gold" as const,
             children: eventChildren,
             icon: (
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -249,7 +244,6 @@ export default function ManagerSidebar({
           {
             id: "support" as ManagerTab,
             title: "Hỗ Trợ Người Chơi",
-            accent: "emerald" as const,
             children: supportChildren,
             icon: (
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -288,32 +282,12 @@ export default function ManagerSidebar({
     }));
   };
 
-  const getAccentClasses = (accent: SidebarNavGroup["accent"]) => {
-    if (accent === "cyan") {
-      return {
-        parentActive:
-          "bg-gradient-to-r from-[#3fe9d6]/15 via-[#3fe9d6]/5 to-transparent text-[#3fe9d6] border-l-4 border-[#3fe9d6]",
-        childActive:
-          "bg-[#3fe9d6]/12 text-[#3fe9d6] border border-[#3fe9d6]/30 font-semibold",
-        dot: "bg-[#3fe9d6]",
-      };
-    }
-    if (accent === "emerald") {
-      return {
-        parentActive:
-          "bg-gradient-to-r from-emerald-400/15 via-emerald-400/5 to-transparent text-emerald-300 border-l-4 border-emerald-400",
-        childActive:
-          "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 font-semibold",
-        dot: "bg-emerald-400",
-      };
-    }
-    return {
-      parentActive:
-        "bg-gradient-to-r from-[#f5c767]/18 via-[#f5c767]/8 to-transparent text-[#f5c767] border-l-4 border-[#f5c767]",
-      childActive:
-        "bg-[#f5c767]/15 text-[#f5c767] border border-[#f5c767]/30 font-semibold",
-      dot: "bg-[#f5c767]",
-    };
+  const UNIFIED_NAV_ACCENT = {
+    parentActive:
+      "bg-gradient-to-r from-[#f5c767]/18 via-[#f5c767]/8 to-transparent text-[#f5c767] border-l-4 border-[#f5c767]",
+    childActive:
+      "bg-[#f5c767]/15 text-[#f5c767] border border-[#f5c767]/30 font-semibold",
+    dot: "bg-[#f5c767]",
   };
 
   return (
@@ -395,7 +369,6 @@ export default function ManagerSidebar({
             </div>
 
             {navGroups.map((group) => {
-              const accentCls = getAccentClasses(group.accent);
               const hasChildren = Boolean(group.children && group.children.length > 0);
               const isParentActive = activeGroupId === group.id;
 
@@ -411,21 +384,27 @@ export default function ManagerSidebar({
                     }}
                     className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all group ${
                       isParentActive
-                        ? accentCls.parentActive
+                        ? UNIFIED_NAV_ACCENT.parentActive
                         : "text-slate-300 hover:text-white hover:bg-white/5 border-l-4 border-transparent"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span
                         className={`shrink-0 transition-colors ${
-                          isParentActive ? "" : "text-slate-400 group-hover:text-[#3fe9d6]"
+                          isParentActive ? "" : "text-slate-400 group-hover:text-white"
                         }`}
                       >
                         {group.icon}
                       </span>
                       <span className="truncate font-medium">{group.title}</span>
                     </div>
-                    <span className="w-2 h-2 rounded-full bg-[#3fe9d6]/80 shrink-0" />
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
+                        isParentActive
+                          ? "bg-[#f5c767]"
+                          : "bg-slate-600 group-hover:bg-[#f5c767]/70"
+                      }`}
+                    />
                   </Link>
                 );
               }
@@ -440,7 +419,7 @@ export default function ManagerSidebar({
                     aria-expanded={expanded}
                     className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all group cursor-pointer ${
                       isParentActive
-                        ? accentCls.parentActive
+                        ? UNIFIED_NAV_ACCENT.parentActive
                         : "text-slate-300 hover:text-white hover:bg-white/5 border-l-4 border-transparent"
                     }`}
                   >
@@ -482,14 +461,14 @@ export default function ManagerSidebar({
                             }}
                             className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs transition-all ${
                               isChildActive
-                                ? accentCls.childActive
+                                ? UNIFIED_NAV_ACCENT.childActive
                                 : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span
                                 className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors ${
-                                  isChildActive ? accentCls.dot : "bg-slate-600"
+                                  isChildActive ? UNIFIED_NAV_ACCENT.dot : "bg-slate-600"
                                 }`}
                               />
                               <span className="truncate">{child.title}</span>

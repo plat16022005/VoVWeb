@@ -22,6 +22,7 @@ import {
 } from "@/utils/equipmentForger";
 import { soundEngine } from "@/services/audio.service";
 import ForgeEquipmentModal from "./ForgeEquipmentModal";
+import { ServerMultiSelector, ServerSelector } from "../common/ServerSelector";
 
 interface ComposeMailModalProps {
   isOpen: boolean;
@@ -172,8 +173,6 @@ function ComposeMailModalContent({
     }
     return filteredRefItems[0]?.ItemId || "";
   }, [selectedRefItemId, filteredRefItems]);
-
-  const isAllServers = globalTargetServers.includes("ALL");
 
   const handleApplyTemplate = (templateId: string) => {
     const tpl = MAIL_QUICK_TEMPLATES.find((t) => t.id === templateId);
@@ -528,27 +527,14 @@ function ComposeMailModalContent({
                   </div>
 
                   {referenceServers.length > 0 ? (
-                    <div className="flex flex-wrap gap-2">
-                      {referenceServers.map((srv) => {
-                        const selected = personalServerId === srv.ServerId;
-                        return (
-                          <button
-                            key={srv.ServerId}
-                            type="button"
-                            onClick={() =>
-                              handleSelectPersonalServer(srv.ServerId)
-                            }
-                            className={`px-3 py-1.5 rounded-lg text-xs font-mono border cursor-pointer transition-all ${
-                              selected
-                                ? "bg-[#f5c767]/20 border-[#f5c767] text-[#f5c767] font-bold"
-                                : "bg-[#060919] border-white/15 text-slate-400 hover:text-white"
-                            }`}
-                          >
-                            {srv.Name} ({srv.ServerId})
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <ServerSelector
+                      servers={referenceServers}
+                      selectedServerId={personalServerId}
+                      onSelect={handleSelectPersonalServer}
+                      accent="gold"
+                      align="left"
+                      className="w-full sm:w-80"
+                    />
                   ) : (
                     <input
                       type="text"
@@ -703,38 +689,12 @@ function ComposeMailModalContent({
                 <label className="block text-[11px] font-mono text-slate-300">
                   Cụm Máy Chủ Áp Dụng (Thư Toàn Server)
                 </label>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleGlobalServer("ALL")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-mono border cursor-pointer transition-all ${
-                      isAllServers
-                        ? "bg-[#3fe9d6]/20 border-[#3fe9d6] text-[#3fe9d6] font-bold"
-                        : "bg-[#090d24] border-white/15 text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    Tất Cả Cụm Máy Chủ (ALL)
-                  </button>
-                  {referenceServers.map((srv) => {
-                    const checked =
-                      !isAllServers &&
-                      globalTargetServers.includes(srv.ServerId);
-                    return (
-                      <button
-                        key={srv.ServerId}
-                        type="button"
-                        onClick={() => handleToggleGlobalServer(srv.ServerId)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono border cursor-pointer transition-all ${
-                          checked
-                            ? "bg-[#f5c767]/20 border-[#f5c767] text-[#f5c767] font-bold"
-                            : "bg-[#090d24] border-white/15 text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        {srv.Name} ({srv.ServerId})
-                      </button>
-                    );
-                  })}
-                </div>
+                <ServerMultiSelector
+                  servers={referenceServers}
+                  selectedServerIds={globalTargetServers}
+                  onToggle={handleToggleGlobalServer}
+                  align="left"
+                />
               </div>
             )}
           </div>
