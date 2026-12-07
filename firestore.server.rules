@@ -89,13 +89,14 @@ service cloud.firestore {
     // =========================================================================
 
     // Bảng xếp hạng Server (Leaderboards: Lực chiến, Vượt ải, Đấu trường PvP)
-    // Cho phép mọi người chơi đã đăng nhập đọc danh sách xếp hạng
+    // Cho phép đọc công khai để trang chủ VoVWeb hiển thị bảng xếp hạng mà không cần đăng nhập;
+    // mọi thao tác ghi đều bị khóa nghiêm ngặt (allow write: if false; trên cả hai match).
     match /Leaderboards/{boardId} {
-      allow read: if isAuthenticated();
+      allow read: if true;
       allow write: if false; // Cập nhật điểm và thứ hạng qua Cloud Function
-      
+
       match /Rankings/{rankId} {
-        allow read: if isAuthenticated();
+        allow read: if true;
         allow write: if false;
       }
     }

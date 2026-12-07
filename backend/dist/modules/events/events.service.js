@@ -137,9 +137,13 @@ let EventsService = EventsService_1 = class EventsService {
     r2;
     logger = new Logger(EventsService_1.name);
     buildAssetCache = new Map();
+    cachedPublicEvents = null;
     constructor(firebase, r2) {
         this.firebase = firebase;
         this.r2 = r2;
+    }
+    invalidatePublicEventsCache() {
+        this.cachedPublicEvents = null;
     }
     assertValidId(rawId, label) {
         const trimmed = String(rawId ?? '').trim();
@@ -373,6 +377,7 @@ let EventsService = EventsService_1 = class EventsService {
             UpdatedBy: opLabel,
         };
         await this.firebase.createDocument(WEB_EVENTS_COLLECTION, eventId, newDoc, operator.authTokenForFirestore);
+        this.invalidatePublicEventsCache();
         await this.logEventActivity(operator, {
             action: 'CREATE_EVENT',
             actionTitle: 'Khởi tạo sự kiện Minigame Web',
@@ -485,6 +490,7 @@ let EventsService = EventsService_1 = class EventsService {
                 },
             },
         ], operator.authTokenForFirestore);
+        this.invalidatePublicEventsCache();
         const isBuildUpdate = incomingBuild?.LoaderKey !== existing.UnityBuild?.LoaderKey;
         const isHtmlUpdate = rawHtmlContent !== existing.RawHtmlContent;
         await this.logEventActivity(operator, {
@@ -570,6 +576,7 @@ let EventsService = EventsService_1 = class EventsService {
                 },
             },
         ], operator.authTokenForFirestore);
+        this.invalidatePublicEventsCache();
         await this.logEventActivity(operator, {
             action: isActive ? 'ACTIVATE_EVENT' : 'DEACTIVATE_EVENT',
             actionTitle: isActive
@@ -602,6 +609,7 @@ let EventsService = EventsService_1 = class EventsService {
         }
         const r2Res = await this.r2.deleteEventObjects(keysToDelete);
         await this.firebase.deleteDocument(`${WEB_EVENTS_COLLECTION}/${existing.EventId}`, operator.authTokenForFirestore);
+        this.invalidatePublicEventsCache();
         await this.logEventActivity(operator, {
             action: 'DELETE_EVENT',
             actionTitle: 'Xóa sự kiện Minigame & dọn dẹp lưu trữ',
@@ -629,12 +637,21 @@ let EventsService = EventsService_1 = class EventsService {
         return this.r2.createEventMediaPresignUrl(input);
     }
     async getPublicActiveEvents(authHeader) {
+        const now = Date.now();
+        if (this.cachedPublicEvents && now < this.cachedPublicEvents.expiresAt) {
+            return this.cachedPublicEvents.items;
+        }
         const token = await this.firebase.getPublicOrServiceToken(authHeader);
         try {
             const docs = await this.firebase.listDocuments(WEB_EVENTS_COLLECTION, token);
-            return docs
+            const activeItems = docs
                 .map((doc) => this.normalizeEventDocument(this.firebase.extractDocId(doc.name), this.firebase.docToObject(doc)))
                 .filter((ev) => ev.IsActive);
+            this.cachedPublicEvents = {
+                expiresAt: now + 30_000,
+                items: activeItems,
+            };
+            return activeItems;
         }
         catch {
             return [];
@@ -826,7 +843,6 @@ let EventsService = EventsService_1 = class EventsService {
     async loadStoredPlayerState(authHeader, event) {
         const user = await this.firebase.authorizeAuthenticatedUser(authHeader);
         const stateDocPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/PlayerStates/${user.uid}`;
-        const userEventPath = `Users/${user.uid}/EventStates/${event.EventId}`;
         const stateDoc = await this.firebase.getDocument(stateDocPath, user.authTokenForFirestore);
         const nowIso = new Date().toISOString();
         const referralDefaultTickets = event.ReferralTicketReward ?? 1;
@@ -936,18 +952,6 @@ let EventsService = EventsService_1 = class EventsService {
                         fields: this.firebase.objectToFields(this.buildFirestorePlayerDoc(syncedState, helpedTargetUids, nextClaimedHelperUids)),
                     },
                 },
-                {
-                    update: {
-                        name: this.firebase.fullDocumentName(userEventPath),
-                        fields: this.firebase.objectToFields({
-                            EventId: event.EventId,
-                            EventTitle: event.Title,
-                            SpinTickets: syncedState.SpinTickets,
-                            TotalSpins: syncedState.TotalSpins,
-                            LastUpdated: syncedState.LastUpdated,
-                        }),
-                    },
-                },
             ], user.authTokenForFirestore);
         }
         return {
@@ -987,24 +991,11 @@ let EventsService = EventsService_1 = class EventsService {
             LastUpdated: nowIso,
         };
         const stateDocPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/PlayerStates/${user.uid}`;
-        const userEventPath = `Users/${user.uid}/EventStates/${event.EventId}`;
         await this.firebase.commitWrites([
             {
                 update: {
                     name: this.firebase.fullDocumentName(stateDocPath),
                     fields: this.firebase.objectToFields(this.buildFirestorePlayerDoc(updatedState, helpedTargetUids, claimedHelperUids)),
-                },
-            },
-            {
-                update: {
-                    name: this.firebase.fullDocumentName(userEventPath),
-                    fields: this.firebase.objectToFields({
-                        EventId: event.EventId,
-                        EventTitle: event.Title,
-                        SpinTickets: updatedState.SpinTickets,
-                        TotalSpins: updatedState.TotalSpins,
-                        LastUpdated: nowIso,
-                    }),
                 },
             },
         ], user.authTokenForFirestore);
@@ -1091,24 +1082,11 @@ let EventsService = EventsService_1 = class EventsService {
             LastUpdated: nowIso,
         };
         const stateDocPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/PlayerStates/${user.uid}`;
-        const userEventPath = `Users/${user.uid}/EventStates/${event.EventId}`;
         await this.firebase.commitWrites([
             {
                 update: {
                     name: this.firebase.fullDocumentName(stateDocPath),
                     fields: this.firebase.objectToFields(this.buildFirestorePlayerDoc(updatedState, nextHelpedTargetUids, claimedHelperUids)),
-                },
-            },
-            {
-                update: {
-                    name: this.firebase.fullDocumentName(userEventPath),
-                    fields: this.firebase.objectToFields({
-                        EventId: event.EventId,
-                        EventTitle: event.Title,
-                        SpinTickets: updatedState.SpinTickets,
-                        TotalSpins: updatedState.TotalSpins,
-                        LastUpdated: nowIso,
-                    }),
                 },
             },
         ], user.authTokenForFirestore);
@@ -1191,7 +1169,6 @@ let EventsService = EventsService_1 = class EventsService {
         const stateDocPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/PlayerStates/${user.uid}`;
         const spinLogPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/SpinLogs/${spinId}`;
         const userInventoryPath = `Users/${user.uid}/Inventory/${chosenItem.ItemId}`;
-        const userEventPath = `Users/${user.uid}/EventStates/${event.EventId}`;
         await this.firebase.commitWrites([
             {
                 update: {
@@ -1209,19 +1186,6 @@ let EventsService = EventsService_1 = class EventsService {
                 update: {
                     name: this.firebase.fullDocumentName(spinLogPath),
                     fields: this.firebase.objectToFields(spinRecord),
-                },
-            },
-            {
-                update: {
-                    name: this.firebase.fullDocumentName(userEventPath),
-                    fields: this.firebase.objectToFields({
-                        EventId: event.EventId,
-                        EventTitle: event.Title,
-                        SpinTickets: updatedState.SpinTickets,
-                        TotalSpins: updatedState.TotalSpins,
-                        LastWonItem: chosenItem.ItemName,
-                        LastUpdated: nowIso,
-                    }),
                 },
             },
         ], user.authTokenForFirestore);

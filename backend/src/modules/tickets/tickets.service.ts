@@ -738,24 +738,31 @@ export class TicketsService {
     operator: AuthenticatedOperator,
   ): Promise<TicketManagerOption[]> {
     const token = operator.authTokenForFirestore;
-    const userDocs = await this.firebase.runQuery(
-      '',
-      {
-        from: [{ collectionId: 'Users' }],
-        where: {
-          fieldFilter: {
-            field: { fieldPath: 'Role' },
-            op: 'EQUAL',
-            value: { stringValue: 'Manager' },
+    const [userDocs, ticketDocs] = await Promise.all([
+      this.firebase.runQuery(
+        '',
+        {
+          from: [{ collectionId: 'Users' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'Role' },
+              op: 'IN',
+              value: {
+                arrayValue: {
+                  values: [
+                    { stringValue: 'Manager' },
+                    { stringValue: 'manager' },
+                    { stringValue: 'MANAGER' },
+                  ],
+                },
+              },
+            },
           },
         },
-      },
-      token,
-    );
-    const ticketDocs = await this.firebase.listDocuments(
-      TICKETS_COLLECTION,
-      token,
-    );
+        token,
+      ),
+      this.firebase.listDocuments(TICKETS_COLLECTION, token),
+    ]);
     const activeByManager = new Map<string, number>();
     for (const doc of ticketDocs) {
       const t = this.normalizeTicket(
@@ -770,20 +777,31 @@ export class TicketsService {
       }
     }
 
-    const options: TicketManagerOption[] = [];
-    for (const doc of userDocs) {
-      const uid = this.firebase.extractDocId(doc.name);
-      const data = this.firebase.docToObject(doc);
-      if (data.IsBanned === true || data.Status === 'banned') continue;
-      if (!(await this.managerCanProcess(uid, token))) continue;
-      options.push({
-        uid,
-        username: str(data.Username) || str(data.Email) || 'Quản Lý',
-        email: str(data.Email),
-        activeTickets: activeByManager.get(uid) || 0,
-      });
-    }
-    return options.sort((a, b) => a.activeTickets - b.activeTickets);
+    const candidates = userDocs
+      .map((doc) => ({
+        uid: this.firebase.extractDocId(doc.name),
+        data: this.firebase.docToObject(doc),
+      }))
+      .filter(
+        ({ data }) => data.IsBanned !== true && data.Status !== 'banned',
+      );
+
+    const eligible = await Promise.all(
+      candidates.map(async ({ uid, data }) =>
+        (await this.managerCanProcess(uid, token))
+          ? {
+              uid,
+              username: str(data.Username) || str(data.Email) || 'Quản Lý',
+              email: str(data.Email),
+              activeTickets: activeByManager.get(uid) || 0,
+            }
+          : null,
+      ),
+    );
+
+    return eligible
+      .filter((item): item is TicketManagerOption => item !== null)
+      .sort((a, b) => a.activeTickets - b.activeTickets);
   }
 
   private async managerCanProcess(

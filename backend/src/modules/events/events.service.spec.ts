@@ -189,6 +189,21 @@ describe('Events HTML Merger & EventsService', () => {
       );
       expect(claimed.addedTickets).toBe(1);
       expect(claimed.playerState.SpinTickets).toBe(3);
+      // Không ghi trùng Users/{uid}/EventStates/{eventId}: chỉ 1 write vào PlayerStates
+      expect(firebaseMock.commitWrites).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            update: expect.objectContaining({
+              name: expect.stringContaining('WebEvents/ev_1/PlayerStates/player_1'),
+            }),
+          }),
+        ]),
+        'tok',
+      );
+      expect(
+        (firebaseMock.commitWrites.mock.calls.at(-1)?.[0] as unknown[] | undefined)
+          ?.length,
+      ).toBe(1);
 
       // Lần 2 trong cùng ngày sẽ bị chặn
       loadSpy.mockResolvedValueOnce({
@@ -263,6 +278,11 @@ describe('Events HTML Merger & EventsService', () => {
       expect(spinRes.playerState.SpinTickets).toBe(0);
       expect(spinRes.playerState.TotalSpins).toBe(1);
       expect(spinRes.playerState.Inventory.item_01.Quantity).toBe(5);
+      // Giảm từ 4 xuống 3 writes (bỏ Users/{uid}/EventStates/{eventId} dư thừa)
+      expect(
+        (firebaseMock.commitWrites.mock.calls.at(-1)?.[0] as unknown[] | undefined)
+          ?.length,
+      ).toBe(3);
 
       // Khi SpinTickets === 0 thì lượt quay tiếp theo bị chặn
       loadSpy.mockResolvedValueOnce({

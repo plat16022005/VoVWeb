@@ -29,6 +29,7 @@ describe('GiftcodesService', () => {
       commitWrites: vi.fn().mockResolvedValue(undefined),
       deleteDocument: vi.fn().mockResolvedValue(undefined),
       runQuery: vi.fn().mockResolvedValue([]),
+      getPublicOrServiceToken: vi.fn().mockResolvedValue(''),
       extractDocId: vi.fn((name: string) => name.split('/').pop() || ''),
       docToObject: vi.fn((doc: { data?: Record<string, unknown> }) => doc.data || {}),
       fullDocumentName: vi.fn((path: string) => `projects/test/databases/(default)/documents/${path}`),
@@ -88,6 +89,65 @@ describe('GiftcodesService', () => {
     const list = await service.getPublicGiftcodes();
     expect(list).toHaveLength(1);
     expect(list[0].Code).toBe('VOVACTIVE');
+  });
+
+  it('getPublicGiftcodes ưu tiên mã LAUNCH lên đầu và trả đầy đủ phần thưởng', async () => {
+    firebaseMock.runQuery.mockResolvedValue([
+      {
+        name: 'Giftcodes/EVENTCODE',
+        data: {
+          Code: 'EVENTCODE',
+          Title: 'Quà Sự Kiện',
+          CodeType: 'COMMON',
+          CampaignCategory: 'EVENT',
+          IsActive: true,
+          IsPublicDisplay: true,
+          UpdatedAt: '2026-12-07T01:00:00Z',
+          Rewards: { Gold: 10000, Gems: 100, Energy: 0, Items: [] },
+        },
+      },
+      {
+        name: 'Giftcodes/CODETANTHU',
+        data: {
+          Code: 'CODETANTHU',
+          Title: 'Quà tân thủ',
+          CodeType: 'COMMON',
+          CampaignCategory: 'LAUNCH',
+          IsActive: true,
+          IsPublicDisplay: true,
+          UpdatedAt: '2026-12-06T01:00:00Z',
+          Rewards: {
+            Gold: 100000,
+            Gems: 1000,
+            Energy: 0,
+            Items: [
+              {
+                ItemId: 'item_04',
+                ItemName: 'Lõi cộng hưởng sơ cấp',
+                Quantity: 10,
+                Rarity: 3,
+              },
+            ],
+          },
+        },
+      },
+    ]);
+
+    const list = await service.getPublicGiftcodes();
+    expect(list.map((g) => g.Code)).toEqual(['CODETANTHU', 'EVENTCODE']);
+    expect(list[0].Rewards).toEqual({
+      Gold: 100000,
+      Gems: 1000,
+      Energy: 0,
+      Items: [
+        {
+          ItemId: 'item_04',
+          ItemName: 'Lõi cộng hưởng sơ cấp',
+          Quantity: 10,
+          Rarity: 3,
+        },
+      ],
+    });
   });
 
   it('createGiftcode kiểm tra định dạng mã, thời hạn, cộng dồn vật phẩm trùng và bắt buộc có phần thưởng', async () => {
@@ -158,5 +218,39 @@ describe('GiftcodesService', () => {
     await expect(
       service.getGiftcodeByCode(operator, 'VOV_NOT_FOUND'),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('getPublicGiftcodes tái sử dụng RAM cache và tự làm mới cache khi tạo/đổi trạng thái mã', async () => {
+    firebaseMock.runQuery.mockResolvedValue([
+      {
+        name: 'Giftcodes/CODETANTHU',
+        data: {
+          Code: 'CODETANTHU',
+          Title: 'Quà tân thủ',
+          CodeType: 'COMMON',
+          CampaignCategory: 'LAUNCH',
+          IsActive: true,
+          IsPublicDisplay: true,
+          Rewards: { Gold: 100000, Gems: 1000, Energy: 0, Items: [] },
+        },
+      },
+    ]);
+
+    const first = await service.getPublicGiftcodes();
+    const second = await service.getPublicGiftcodes();
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(firebaseMock.runQuery).toHaveBeenCalledTimes(1);
+
+    await service.createGiftcode(operator, {
+      Code: 'NEWCODE2026',
+      Title: 'Mã mới',
+      CodeType: 'COMMON',
+      IsPublicDisplay: true,
+      Rewards: { Gold: 5000, Gems: 0, Energy: 0, Items: [] },
+    });
+
+    await service.getPublicGiftcodes();
+    expect(firebaseMock.runQuery).toHaveBeenCalledTimes(2);
   });
 });

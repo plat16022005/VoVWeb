@@ -232,6 +232,14 @@ export function generateClientRandomCode(length = 8): string {
   return result;
 }
 
+export {
+  formatGiftcodeExpiry,
+  formatGiftcodeRewardBadges,
+  formatGiftcodeServers,
+  pickPrimaryWelcomeGiftcode,
+  type GiftcodeRewardBadge,
+} from "@/utils/giftcodeDisplay";
+
 class GiftcodesService {
   private async getAuthToken(): Promise<string> {
     if (!auth) {

@@ -82,7 +82,7 @@ export default function ManagerGameDataView({
     if (!shouldLoadCharacters) return;
     let active = true;
     characterService
-      .getCharacters()
+      .getCharacters(true)
       .then((data) => {
         if (active) setCharacters(data);
       })
@@ -219,7 +219,7 @@ export default function ManagerGameDataView({
       const performer = currentUser?.username || currentUser?.email || "Quản Trị Viên";
       const performerRole = currentUser?.role || "Admin";
       await characterService.seedInitialCharacters(performer, performerRole);
-      const updated = await characterService.getCharacters();
+      const updated = await characterService.getCharacters(true);
       setCharacters(updated);
       soundEngine.playSuccess();
       showToast("success", "Đã đồng bộ toàn bộ dữ liệu nhân vật lên hệ thống máy chủ thành công!");

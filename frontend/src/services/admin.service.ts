@@ -206,6 +206,29 @@ function mapFirestoreDocToAccount(docId: string, data: any): AdminAccount {
   };
 }
 
+export function computeAccountStatsFromList(list: AdminAccount[]) {
+  const total = list.length;
+  const active = list.filter((a) => a.status === "active").length;
+  const banned = list.filter((a) => a.status === "banned").length;
+  const admins = list.filter(
+    (a) => a.role === "Admin" || a.role === "Manager"
+  ).length;
+  const pending = list.filter((a) => a.status === "pending").length;
+
+  // Tính chính xác số lượng tài khoản Người Chơi (Role === "Player") được tạo mới trong ngày hôm nay
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const startOfTodayMs = startOfToday.getTime();
+
+  const todayPlayers = list.filter((a) => {
+    const isPlayer = a.role === "Player";
+    const isToday = (a.createdAtTimestamp || 0) >= startOfTodayMs;
+    return isPlayer && isToday;
+  }).length;
+
+  return { total, active, banned, admins, pending, todayPlayers };
+}
+
 export const adminService = {
   // 1. Đọc danh sách tài khoản trực tiếp từ collection "Users"
   async getAccounts(): Promise<AdminAccount[]> {
@@ -247,30 +270,10 @@ export const adminService = {
     }
   },
 
-  // 2. Thống kê số lượng & Đồng bộ số tài khoản Người Chơi tạo mới hôm nay
-  async getStats() {
-    const list = await this.getAccounts();
-    const total = list.length;
-    const active = list.filter((a) => a.status === "active").length;
-    const banned = list.filter((a) => a.status === "banned").length;
-    const admins = list.filter((a) => a.role === "Admin" || a.role === "Manager").length;
-    const pending = list.filter((a) => a.status === "pending").length;
-
-    // Tính chính xác số lượng tài khoản Người Chơi (Role === "Player") được tạo mới trong ngày hôm nay
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const startOfTodayMs = startOfToday.getTime();
-
-    const todayPlayers = list.filter((a) => {
-      const isPlayer = a.role === "Player";
-      const isToday = (a.createdAtTimestamp || 0) >= startOfTodayMs;
-      return isPlayer && isToday;
-    }).length;
-
-    // Tự động cập nhật Counters/AccountStats và DailyStats của ngày hôm nay (chỉ ghi nhận ngày hôm nay, không tạo ngày cũ)
-    this.syncAccountCounters(list).catch(() => {});
-
-    return { total, active, banned, admins, pending, todayPlayers };
+  // 2. Thống kê số lượng tài khoản từ danh sách hiện có (tránh đọc/ghi thừa mỗi lần mở trang)
+  async getStats(accounts?: AdminAccount[]) {
+    const list = accounts || (await this.getAccounts());
+    return computeAccountStatsFromList(list);
   },
 
   // Đọc dữ liệu từ collection "Counters" doc "AccountStats" (Chỉ chứa EmailCount, GoogleCount, GuestCount)
@@ -743,50 +746,65 @@ export const adminService = {
   ): Promise<void> {
     if (!db) throw new Error("Chưa kết nối được Firebase Firestore.");
 
-    // 1. Lưu vào Subcollection: Users/{id}/Permissions/{groupId}
+    // Đọc hiện trạng phân quyền một lần để chỉ ghi/xóa những nhóm thực sự thay đổi
+    const permColRef = collection(db, USERS_COLLECTION, id, "Permissions");
+    const existingSnap = await getDocs(permColRef);
+    const existingMap = new Map<
+      string,
+      { isEnabled: boolean; subPermissions: string[] }
+    >();
+    existingSnap.docs.forEach((d) => {
+      const data = d.data();
+      existingMap.set(d.id, {
+        isEnabled: data.IsEnabled !== false,
+        subPermissions: Array.isArray(data.SubPermissions)
+          ? [...data.SubPermissions].map(String).sort()
+          : [],
+      });
+    });
+
+    // 1. Lưu / xóa có chọn lọc trong Subcollection: Users/{id}/Permissions/{groupId}
     for (const group of PERMISSION_GROUPS) {
       const groupDocRef = doc(db, USERS_COLLECTION, id, "Permissions", group.id);
       const isGroupEnabled = permissionsData.permissionGroups.includes(group.id);
+      const prev = existingMap.get(group.id);
 
       if (isGroupEnabled) {
-        const subPerms = permissionsData.permissions.filter((p) =>
-          group.subPermissions.some((sp) => sp.id === p)
-        );
-        await setDoc(
-          groupDocRef,
-          {
-            GroupId: group.id,
-            GroupName: group.title,
-            GroupCode: group.code,
-            IsEnabled: true,
-            SubPermissions: subPerms,
-            GrantedBy: auth?.currentUser?.email || "Admin",
-            UpdatedAt: Date.now(),
-          },
-          { merge: true }
-        );
-      } else {
-        // Nếu không thuộc nhóm -> Xóa doc trong subcollection
+        const subPerms = permissionsData.permissions
+          .filter((p) => group.subPermissions.some((sp) => sp.id === p))
+          .sort();
+        const isUnchanged =
+          prev !== undefined &&
+          prev.isEnabled === true &&
+          prev.subPermissions.length === subPerms.length &&
+          prev.subPermissions.every((p, idx) => p === subPerms[idx]);
+
+        if (!isUnchanged) {
+          await setDoc(
+            groupDocRef,
+            {
+              GroupId: group.id,
+              GroupName: group.title,
+              GroupCode: group.code,
+              IsEnabled: true,
+              SubPermissions: subPerms,
+              GrantedBy: auth?.currentUser?.email || "Admin",
+              UpdatedAt: Date.now(),
+            },
+            { merge: true }
+          );
+        }
+      } else if (prev !== undefined) {
+        // Chỉ xóa nếu document thực sự đang tồn tại
         try {
           await deleteDoc(groupDocRef);
         } catch {
-          // Bỏ qua nếu doc chưa từng tồn tại
+          // Bỏ qua nếu doc không còn tồn tại
         }
       }
     }
 
-    // 2. Xóa bỏ hoàn toàn 2 trường PermissionGroups và Permissions ở document cha Users/{id}
-    const docRef = doc(db, USERS_COLLECTION, id);
-    try {
-      await updateDoc(docRef, {
-        PermissionGroups: deleteField(),
-        Permissions: deleteField(),
-      });
-    } catch {
-      // Bỏ qua nếu trường chưa từng tồn tại
-    }
-
-    // 3. Ghi nhật ký phân quyền
+    // 2. Ghi nhật ký phân quyền
     await this.logActivity({
       action: "UPDATE_PERMISSIONS",
       actionTitle: "Phân quyền quản trị",

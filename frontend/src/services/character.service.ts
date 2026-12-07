@@ -20,7 +20,11 @@ const PRIMARY_COLLECTION = "HeroConfigs";
 const SUBCOLLECTION_NAME = "Profile";
 const SUBCOLLECTION_DOC = "info";
 const LOCAL_STORAGE_KEY = "vov_gamedata_heroconfigs_v6";
+const LOCAL_STORAGE_TS_KEY = "vov_gamedata_heroconfigs_v6_ts";
+const CHARACTERS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 phút
 const LOGS_STORAGE_KEY = "vov_gamedata_logs_v1";
+
+let inMemoryCharactersCache: { expiresAt: number; items: Character[] } | null = null;
 
 export const DEFAULT_HERO_IMAGE = "/images/default_hero.png";
 
@@ -301,22 +305,72 @@ class CharacterService {
     return [];
   }
 
-  private setLocalCache(items: Character[]): void {
+  private setLocalCache(items: Character[], writeTimestamp = true): void {
+    const sorted = sortCharactersByRarity(items);
+    if (writeTimestamp) {
+      inMemoryCharactersCache = {
+        expiresAt: Date.now() + CHARACTERS_CACHE_TTL_MS,
+        items: sorted,
+      };
+    }
     if (typeof window === "undefined") return;
     try {
-      const sorted = sortCharactersByRarity(items);
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(sorted));
+      if (writeTimestamp) {
+        localStorage.setItem(LOCAL_STORAGE_TS_KEY, String(Date.now()));
+      }
     } catch {
       // Bỏ qua lỗi quota
     }
   }
 
+  invalidateCache(): void {
+    inMemoryCharactersCache = null;
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.removeItem(LOCAL_STORAGE_TS_KEY);
+      } catch {
+        // Bỏ qua lỗi storage
+      }
+    }
+  }
+
   /**
    * Lấy danh sách tướng từ Firestore (sắp xếp theo phẩm chất từ cao xuống thấp):
+   * - Có bộ nhớ đệm TTL 5 phút để hạn chế đọc trùng trên Trang Chủ
    * - Document cha HeroConfigs/{heroId}: Lấy 16 thông số game cho Unity
    * - Subcollection HeroConfigs/{heroId}/Profile/info: Lấy ảnh R2, danh hiệu, kỹ năng...
    */
-  async getCharacters(): Promise<Character[]> {
+  async getCharacters(forceRefresh = false): Promise<Character[]> {
+    const now = Date.now();
+    if (!forceRefresh) {
+      if (
+        inMemoryCharactersCache &&
+        now < inMemoryCharactersCache.expiresAt &&
+        inMemoryCharactersCache.items.length > 0
+      ) {
+        return inMemoryCharactersCache.items;
+      }
+
+      if (typeof window !== "undefined") {
+        try {
+          const tsRaw = Number(localStorage.getItem(LOCAL_STORAGE_TS_KEY) || "0");
+          if (tsRaw > 0 && now - tsRaw < CHARACTERS_CACHE_TTL_MS) {
+            const cached = this.getLocalCache();
+            if (cached.length > 0) {
+              inMemoryCharactersCache = {
+                expiresAt: tsRaw + CHARACTERS_CACHE_TTL_MS,
+                items: cached,
+              };
+              return cached;
+            }
+          }
+        } catch {
+          // Bỏ qua lỗi storage
+        }
+      }
+    }
+
     const firestore = db;
     if (firestore) {
       try {
@@ -386,6 +440,7 @@ class CharacterService {
    * - Subcollection HeroConfigs/{heroId}/Profile/info: Lưu các trường mở rộng (ảnh, danh hiệu, cốt truyện, kỹ năng)
    */
   async seedInitialCharacters(performedBy = "Quản Trị Viên", performedByRole = "Admin"): Promise<void> {
+    this.invalidateCache();
     this.setLocalCache(CHARACTERS);
     const firestore = db;
     if (!firestore) return;
@@ -484,13 +539,14 @@ class CharacterService {
       }
     }
 
-    // 3. Cập nhật local cache
+    // 3. Cập nhật local cache & làm mới TTL
     const merged = mergeConfigAndProfile(heroId, heroConfig, heroProfile);
     if (!isNew) {
       currentList[existingIndex] = merged;
     } else {
       currentList.unshift(merged);
     }
+    this.invalidateCache();
     this.setLocalCache(currentList);
 
     // 4. Ghi Audit Log theo Rule 6
@@ -539,8 +595,9 @@ class CharacterService {
       }
     }
 
-    // Xóa khỏi local cache
+    // Xóa khỏi local cache & làm mới TTL
     const filtered = currentList.filter((c) => c.id !== id);
+    this.invalidateCache();
     this.setLocalCache(filtered);
 
     // Ghi Audit Log

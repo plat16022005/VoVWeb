@@ -298,7 +298,8 @@ describe('PlayerDataService', () => {
         'Mảnh Hồn Hitomi',
       );
 
-      // Lọc theo Category = BATTLE và từ khóa search
+      // Lọc theo Category = BATTLE và từ khóa search; lần gọi thứ 2 tái sử dụng RAM cache của catalog
+      const listDocsBeforeSecondCall = firebaseMock.listDocuments.mock.calls.length;
       const filtered = await service.getPlayerGameplayActivityLogs(
         activityOnlyManager,
         'server-1',
@@ -307,6 +308,9 @@ describe('PlayerDataService', () => {
       );
       expect(filtered.count).toBe(1);
       expect(filtered.logs[0].Action).toBe('CLAIM_STAGE_REWARD');
+      expect(firebaseMock.listDocuments.mock.calls.length).toBe(
+        listDocsBeforeSecondCall,
+      );
     });
   });
 });

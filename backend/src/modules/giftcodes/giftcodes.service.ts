@@ -113,11 +113,21 @@ function summarizeRewards(rewards: GiftcodeRewards): string {
   return parts.length > 0 ? parts.join(' · ') : 'Không có phần thưởng';
 }
 
+const PUBLIC_GIFTCODES_CACHE_TTL_MS = 60_000;
+
 @Injectable()
 export class GiftcodesService {
   private readonly logger = new Logger(GiftcodesService.name);
+  private publicGiftcodesCache: {
+    expiresAt: number;
+    items: PublicGiftcodeItem[];
+  } | null = null;
 
   constructor(private readonly firebase: GachaFirebaseService) {}
+
+  private invalidatePublicCache(): void {
+    this.publicGiftcodesCache = null;
+  }
 
   private assertValidCode(rawCode: unknown): string {
     const normalized =
@@ -463,7 +473,13 @@ export class GiftcodesService {
   // ==================== PUBLIC ENDPOINT ====================
 
   async getPublicGiftcodes(): Promise<PublicGiftcodeItem[]> {
+    const now = Date.now();
+    if (this.publicGiftcodesCache && now < this.publicGiftcodesCache.expiresAt) {
+      return this.publicGiftcodesCache.items;
+    }
+
     try {
+      const token = await this.firebase.getPublicOrServiceToken();
       const docs = await this.firebase.runQuery(
         '',
         {
@@ -498,11 +514,11 @@ export class GiftcodesService {
           },
           limit: 20,
         },
-        '',
+        token,
       );
 
       const nowMs = Date.now();
-      return docs
+      const items = docs
         .map((doc) =>
           this.normalizeGiftcodeDocument(
             this.firebase.extractDocId(doc.name),
@@ -517,6 +533,14 @@ export class GiftcodesService {
           }
           return true;
         })
+        .sort((a, b) => {
+          const aLaunch = a.CampaignCategory === 'LAUNCH' ? 1 : 0;
+          const bLaunch = b.CampaignCategory === 'LAUNCH' ? 1 : 0;
+          if (aLaunch !== bLaunch) return bLaunch - aLaunch;
+          const tA = new Date(a.UpdatedAt || a.CreatedAt).getTime() || 0;
+          const tB = new Date(b.UpdatedAt || b.CreatedAt).getTime() || 0;
+          return tB - tA;
+        })
         .map((g) => ({
           Code: g.Code,
           Title: g.Title,
@@ -527,6 +551,12 @@ export class GiftcodesService {
           AllowedServers: g.AllowedServers,
           Rewards: g.Rewards,
         }));
+
+      this.publicGiftcodesCache = {
+        expiresAt: nowMs + PUBLIC_GIFTCODES_CACHE_TTL_MS,
+        items,
+      };
+      return items;
     } catch (err) {
       this.logger.warn(
         `Không thể tải danh sách Giftcode công khai: ${err instanceof Error ? err.message : 'unknown'}`,
@@ -665,6 +695,7 @@ export class GiftcodesService {
       giftDoc as unknown as Record<string, unknown>,
       operator.authTokenForFirestore,
     );
+    this.invalidatePublicCache();
 
     await this.logGiftcodeActivity(operator, {
       action: 'CREATE_GIFTCODE',
@@ -766,6 +797,7 @@ export class GiftcodesService {
     }));
 
     await this.firebase.commitWrites(writes, operator.authTokenForFirestore);
+    this.invalidatePublicCache();
 
     const first = docsToCreate[0];
     await this.logGiftcodeActivity(operator, {
@@ -829,6 +861,7 @@ export class GiftcodesService {
       ],
       operator.authTokenForFirestore,
     );
+    this.invalidatePublicCache();
 
     await this.logGiftcodeActivity(operator, {
       action: 'UPDATE_GIFTCODE',
@@ -888,6 +921,7 @@ export class GiftcodesService {
       ],
       operator.authTokenForFirestore,
     );
+    this.invalidatePublicCache();
 
     await this.logGiftcodeActivity(operator, {
       action: updated.IsActive ? 'ACTIVATE_GIFTCODE' : 'DEACTIVATE_GIFTCODE',
@@ -932,6 +966,7 @@ export class GiftcodesService {
       `${GIFTCODES_COLLECTION}/${code}`,
       operator.authTokenForFirestore,
     );
+    this.invalidatePublicCache();
 
     await this.logGiftcodeActivity(operator, {
       action: 'DELETE_GIFTCODE',
