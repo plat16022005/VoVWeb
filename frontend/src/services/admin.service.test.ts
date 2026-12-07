@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getTodayDateString } from "./admin.service";
+import {
+  computeAccountStatsFromList,
+  getTodayDateString,
+} from "./admin.service";
+import type { AdminAccount } from "@/data/adminAccounts";
 import {
   BannedAccountError,
   normalizeRole,
@@ -10,6 +14,73 @@ describe("Admin Account & Auth Helpers (admin.service & auth.service)", () => {
   it("getTodayDateString trả về định dạng YYYY-MM-DD chuẩn cho Subcollection DailyStats", () => {
     const ts = new Date(2026, 9, 5, 14, 30, 0).getTime(); // 05/10/2026
     expect(getTodayDateString(ts)).toBe("2026-10-05");
+  });
+
+  it("computeAccountStatsFromList tính thống kê tài khoản trực tiếp từ mảng đã tải mà không đọc/ghi lại Firestore", () => {
+    const startOfToday = new Date();
+    startOfToday.setHours(10, 0, 0, 0);
+    const todayTs = startOfToday.getTime();
+    const yesterdayTs = todayTs - 2 * 86_400_000;
+
+    const mockList: AdminAccount[] = [
+      {
+        id: "a1",
+        username: "Admin",
+        email: "admin@veyra.game",
+        role: "Admin",
+        status: "active",
+        provider: "Email",
+        createdAt: "",
+        createdAtTimestamp: yesterdayTs,
+        lastLogin: "",
+        lastLoginTimestamp: 0,
+      },
+      {
+        id: "m1",
+        username: "Mgr",
+        email: "mgr@veyra.game",
+        role: "Manager",
+        status: "active",
+        provider: "Email",
+        createdAt: "",
+        createdAtTimestamp: todayTs,
+        lastLogin: "",
+        lastLoginTimestamp: 0,
+      },
+      {
+        id: "p1",
+        username: "PlayerToday",
+        email: "p1@veyra.game",
+        role: "Player",
+        status: "active",
+        provider: "Google",
+        createdAt: "",
+        createdAtTimestamp: todayTs,
+        lastLogin: "",
+        lastLoginTimestamp: 0,
+      },
+      {
+        id: "p2",
+        username: "PlayerBanned",
+        email: "p2@veyra.game",
+        role: "Player",
+        status: "banned",
+        provider: "Email",
+        createdAt: "",
+        createdAtTimestamp: yesterdayTs,
+        lastLogin: "",
+        lastLoginTimestamp: 0,
+      },
+    ];
+
+    expect(computeAccountStatsFromList(mockList)).toEqual({
+      total: 4,
+      active: 3,
+      banned: 1,
+      admins: 2,
+      pending: 0,
+      todayPlayers: 1,
+    });
   });
 
   it("normalizeRole chuẩn hóa đúng 3 vai trò hệ thống (Admin, Manager, Player)", () => {

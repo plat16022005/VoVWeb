@@ -94,7 +94,12 @@ describe('TicketsService', () => {
           where?: {
             fieldFilter: {
               field: { fieldPath: string };
-              value: { stringValue?: string; booleanValue?: boolean };
+              op?: string;
+              value: {
+                stringValue?: string;
+                booleanValue?: boolean;
+                arrayValue?: { values?: Array<{ stringValue?: string }> };
+              };
             };
           };
         },
@@ -103,6 +108,11 @@ describe('TicketsService', () => {
         return docsUnder(parent ? `${parent}/${coll}` : coll).filter((d) => {
           if (!q.where) return true;
           const f = q.where.fieldFilter;
+          if (f.op === 'IN') {
+            return (f.value.arrayValue?.values ?? []).some(
+              (v) => v.stringValue === d.data[f.field.fieldPath],
+            );
+          }
           return (
             d.data[f.field.fieldPath] ===
             (f.value.stringValue ?? f.value.booleanValue)
@@ -123,8 +133,12 @@ describe('TicketsService', () => {
     description: 'Sau khi cường hóa trang bị, vật phẩm biến mất khỏi túi đồ.',
   };
 
-  const seedManager = (uid: string, subs: string[] = ['support.ticket.process']) => {
-    store.set(`Users/${uid}`, { Role: 'Manager', Username: `User_${uid}` });
+  const seedManager = (
+    uid: string,
+    subs: string[] = ['support.ticket.process'],
+    role = 'Manager',
+  ) => {
+    store.set(`Users/${uid}`, { Role: role, Username: `User_${uid}` });
     store.set(`Users/${uid}/Permissions/player_support`, {
       IsEnabled: true,
       SubPermissions: subs,
@@ -461,6 +475,38 @@ describe('TicketsService', () => {
       const list = await service.getAssignableManagers(admin);
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ uid: manager.uid, activeTickets: 1 });
+    });
+
+    it('nạp đủ Quản Lý lưu Role chữ thường lẫn chữ hoa, loại tài khoản bị khóa và sắp theo số phiếu đang xử lý', async () => {
+      const t = await service.createTicket(player, validBody);
+      seedManager(manager.uid, ['support.ticket.process'], 'Manager');
+      seedManager(otherManager.uid, ['support.ticket.process'], 'manager');
+      seedManager('manager_uid_3', ['support.ticket.process'], 'MANAGER');
+      seedManager('manager_banned_1', ['support.ticket.process'], 'manager');
+      store.set('Users/manager_banned_1', {
+        Role: 'manager',
+        Username: 'Banned1',
+        IsBanned: true,
+      });
+      seedManager('manager_banned_2', ['support.ticket.process'], 'Manager');
+      store.set('Users/manager_banned_2', {
+        Role: 'Manager',
+        Username: 'Banned2',
+        Status: 'banned',
+      });
+      seedManager('manager_no_perm', ['support.mail.view'], 'manager');
+
+      await service.assignTicket(admin, t.ticketId, { managerUid: manager.uid });
+
+      const list = await service.getAssignableManagers(admin);
+      expect(list.map((m) => m.uid)).toEqual([
+        otherManager.uid,
+        'manager_uid_3',
+        manager.uid,
+      ]);
+      expect(list[0].activeTickets).toBe(0);
+      expect(list[1].activeTickets).toBe(0);
+      expect(list[2].activeTickets).toBe(1);
     });
 
     it('lọc danh sách theo trạng thái và trả thống kê toàn bộ', async () => {

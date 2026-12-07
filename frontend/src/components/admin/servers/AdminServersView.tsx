@@ -143,12 +143,15 @@ export default function AdminServersView() {
     };
   }, [updateHealthMetrics]);
 
-  // Tự động đồng bộ nhẹ nhàng mỗi 10 giây (Auto-Sync) để số liệu cập nhật sống động
+  // Tự động đồng bộ nhẹ nhàng mỗi 60 giây khi tab đang mở để giảm lượt đọc thừa
   useEffect(() => {
     if (!isAutoSync) return;
     const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       loadServers(true);
-    }, 10000);
+    }, 60000);
     return () => clearInterval(interval);
   }, [isAutoSync, loadServers]);
 

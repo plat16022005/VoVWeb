@@ -35,7 +35,7 @@ let ServersService = ServersService_1 = class ServersService {
     }
     cachedServers = null;
     lastFetchTime = 0;
-    CACHE_TTL_MS = 10000;
+    CACHE_TTL_MS = 30000;
     cachedMaintenance = null;
     lastMaintenanceFetchTime = 0;
     async getGlobalMaintenance(forceRefresh = false) {

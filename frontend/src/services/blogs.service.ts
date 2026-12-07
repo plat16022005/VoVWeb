@@ -18,6 +18,21 @@ import { auth, db } from "@/lib/firebase";
 
 // Collection (database mặc định): Blogs/{postId}
 const BLOGS_COLLECTION = "Blogs";
+const PUBLISHED_BLOGS_CACHE_TTL_MS = 3 * 60 * 1000; // 3 phút
+const PUBLISHED_BLOGS_SESSION_KEY = "vov_published_blogs_cache_v1";
+
+let publishedBlogsCache: { expiresAt: number; posts: BlogPost[] } | null = null;
+
+function invalidatePublishedBlogsCache() {
+  publishedBlogsCache = null;
+  if (typeof window !== "undefined") {
+    try {
+      sessionStorage.removeItem(PUBLISHED_BLOGS_SESSION_KEY);
+    } catch {
+      // Bỏ qua lỗi storage
+    }
+  }
+}
 
 export interface BlogActivityLog {
   id: string;
@@ -155,18 +170,70 @@ export const blogsService = {
     return snap.docs.map((d) => mapDoc(d.id, d.data()));
   },
 
-  // Công khai: chỉ bài đã xuất bản (sắp xếp phía client để không cần composite index)
-  async getPublishedPosts(): Promise<BlogPost[]> {
+  // Công khai: chỉ bài đã xuất bản (kèm cache 3 phút và giới hạn số bài tránh tải toàn bộ collection)
+  async getPublishedPosts(limitCount = 50, forceRefresh = false): Promise<BlogPost[]> {
+    const now = Date.now();
+    if (!forceRefresh) {
+      if (publishedBlogsCache && now < publishedBlogsCache.expiresAt) {
+        return publishedBlogsCache.posts.slice(0, limitCount);
+      }
+      if (typeof window !== "undefined") {
+        try {
+          const raw = sessionStorage.getItem(PUBLISHED_BLOGS_SESSION_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              expiresAt?: number;
+              posts?: BlogPost[];
+            };
+            if (
+              parsed &&
+              typeof parsed.expiresAt === "number" &&
+              now < parsed.expiresAt &&
+              Array.isArray(parsed.posts)
+            ) {
+              publishedBlogsCache = {
+                expiresAt: parsed.expiresAt,
+                posts: parsed.posts,
+              };
+              return parsed.posts.slice(0, limitCount);
+            }
+          }
+        } catch {
+          // Bỏ qua lỗi JSON/storage
+        }
+      }
+    }
+
+    const safeLimit = Math.max(1, Math.min(100, Math.trunc(limitCount) || 50));
     const snap = await getDocs(
-      query(collection(requireDb(), BLOGS_COLLECTION), where("Status", "==", "Published"))
+      query(
+        collection(requireDb(), BLOGS_COLLECTION),
+        where("Status", "==", "Published"),
+        limit(safeLimit)
+      )
     );
-    return snap.docs
+    const sorted = snap.docs
       .map((d) => mapDoc(d.id, d.data()))
       .sort((a, b) => {
         const timeA = a.publishedAt || a.updatedAt || a.createdAt || 0;
         const timeB = b.publishedAt || b.updatedAt || b.createdAt || 0;
         return timeB - timeA;
       });
+
+    const expiresAt = now + PUBLISHED_BLOGS_CACHE_TTL_MS;
+    publishedBlogsCache = { expiresAt, posts: sorted };
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem(
+          PUBLISHED_BLOGS_SESSION_KEY,
+          JSON.stringify({ expiresAt, posts: sorted })
+        );
+      } catch {
+        // Bỏ qua lỗi quota sessionStorage
+      }
+    }
+
+    return sorted;
   },
 
   async getPostById(id: string): Promise<BlogPost | null> {
@@ -197,6 +264,7 @@ export const blogsService = {
       PublishedAt: status === "Published" ? now : null,
     };
     await setDoc(ref, data);
+    invalidatePublishedBlogsCache();
     const post = mapDoc(ref.id, data);
     await logActivity(
       "CREATE",
@@ -216,6 +284,7 @@ export const blogsService = {
       Content: input.content,
       UpdatedAt: Date.now(),
     });
+    invalidatePublishedBlogsCache();
     await logActivity("UPDATE", "Chỉnh sửa bài viết", { id, title: input.title.trim() });
   },
 
@@ -228,6 +297,7 @@ export const blogsService = {
       PublishedAt: publishedAt ?? null,
       UpdatedAt: now,
     });
+    invalidatePublishedBlogsCache();
     await logActivity(
       status === "Published" ? "PUBLISH" : "UNPUBLISH",
       status === "Published" ? "Xuất bản bài viết" : "Gỡ bài viết về bản nháp",
@@ -238,6 +308,7 @@ export const blogsService = {
 
   async deletePost(post: Pick<BlogPost, "id" | "title">): Promise<void> {
     await deleteDoc(doc(requireDb(), BLOGS_COLLECTION, post.id));
+    invalidatePublishedBlogsCache();
     await logActivity("DELETE", "Xóa bài viết", post);
   },
 

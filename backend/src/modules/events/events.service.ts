@@ -173,10 +173,19 @@ export class EventsService {
     { buffer: Buffer; contentType: string }
   >();
 
+  private cachedPublicEvents: {
+    expiresAt: number;
+    items: WebEventDocument[];
+  } | null = null;
+
   constructor(
     private readonly firebase: GachaFirebaseService,
     private readonly r2: EventsR2Service,
   ) { }
+
+  private invalidatePublicEventsCache(): void {
+    this.cachedPublicEvents = null;
+  }
 
   private assertValidId(rawId: string, label: string): string {
     const trimmed = String(rawId ?? '').trim();
@@ -507,6 +516,7 @@ export class EventsService {
       newDoc as unknown as Record<string, unknown>,
       operator.authTokenForFirestore,
     );
+    this.invalidatePublicEventsCache();
 
     await this.logEventActivity(operator, {
       action: 'CREATE_EVENT',
@@ -675,6 +685,7 @@ export class EventsService {
       ],
       operator.authTokenForFirestore,
     );
+    this.invalidatePublicEventsCache();
 
     const isBuildUpdate =
       incomingBuild?.LoaderKey !== existing.UnityBuild?.LoaderKey;
@@ -800,6 +811,7 @@ export class EventsService {
       ],
       operator.authTokenForFirestore,
     );
+    this.invalidatePublicEventsCache();
 
     await this.logEventActivity(operator, {
       action: isActive ? 'ACTIVATE_EVENT' : 'DEACTIVATE_EVENT',
@@ -849,6 +861,7 @@ export class EventsService {
       `${WEB_EVENTS_COLLECTION}/${existing.EventId}`,
       operator.authTokenForFirestore,
     );
+    this.invalidatePublicEventsCache();
 
     await this.logEventActivity(operator, {
       action: 'DELETE_EVENT',
@@ -888,13 +901,18 @@ export class EventsService {
   async getPublicActiveEvents(
     authHeader?: string,
   ): Promise<WebEventDocument[]> {
+    const now = Date.now();
+    if (this.cachedPublicEvents && now < this.cachedPublicEvents.expiresAt) {
+      return this.cachedPublicEvents.items;
+    }
+
     const token = await this.firebase.getPublicOrServiceToken(authHeader);
     try {
       const docs = await this.firebase.listDocuments(
         WEB_EVENTS_COLLECTION,
         token,
       );
-      return docs
+      const activeItems = docs
         .map((doc) =>
           this.normalizeEventDocument(
             this.firebase.extractDocId(doc.name),
@@ -902,6 +920,12 @@ export class EventsService {
           ),
         )
         .filter((ev) => ev.IsActive);
+
+      this.cachedPublicEvents = {
+        expiresAt: now + 30_000,
+        items: activeItems,
+      };
+      return activeItems;
     } catch {
       return [];
     }
@@ -1176,7 +1200,6 @@ export class EventsService {
   }> {
     const user = await this.firebase.authorizeAuthenticatedUser(authHeader);
     const stateDocPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/PlayerStates/${user.uid}`;
-    const userEventPath = `Users/${user.uid}/EventStates/${event.EventId}`;
 
     const stateDoc = await this.firebase.getDocument(
       stateDocPath,
@@ -1351,18 +1374,6 @@ export class EventsService {
               ),
             },
           },
-          {
-            update: {
-              name: this.firebase.fullDocumentName(userEventPath),
-              fields: this.firebase.objectToFields({
-                EventId: event.EventId,
-                EventTitle: event.Title,
-                SpinTickets: syncedState.SpinTickets,
-                TotalSpins: syncedState.TotalSpins,
-                LastUpdated: syncedState.LastUpdated,
-              }),
-            },
-          },
         ],
         user.authTokenForFirestore,
       );
@@ -1429,7 +1440,6 @@ export class EventsService {
     };
 
     const stateDocPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/PlayerStates/${user.uid}`;
-    const userEventPath = `Users/${user.uid}/EventStates/${event.EventId}`;
 
     await this.firebase.commitWrites(
       [
@@ -1443,18 +1453,6 @@ export class EventsService {
                 claimedHelperUids,
               ),
             ),
-          },
-        },
-        {
-          update: {
-            name: this.firebase.fullDocumentName(userEventPath),
-            fields: this.firebase.objectToFields({
-              EventId: event.EventId,
-              EventTitle: event.Title,
-              SpinTickets: updatedState.SpinTickets,
-              TotalSpins: updatedState.TotalSpins,
-              LastUpdated: nowIso,
-            }),
           },
         },
       ],
@@ -1607,7 +1605,6 @@ export class EventsService {
     };
 
     const stateDocPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/PlayerStates/${user.uid}`;
-    const userEventPath = `Users/${user.uid}/EventStates/${event.EventId}`;
 
     await this.firebase.commitWrites(
       [
@@ -1621,18 +1618,6 @@ export class EventsService {
                 claimedHelperUids,
               ),
             ),
-          },
-        },
-        {
-          update: {
-            name: this.firebase.fullDocumentName(userEventPath),
-            fields: this.firebase.objectToFields({
-              EventId: event.EventId,
-              EventTitle: event.Title,
-              SpinTickets: updatedState.SpinTickets,
-              TotalSpins: updatedState.TotalSpins,
-              LastUpdated: nowIso,
-            }),
           },
         },
       ],
@@ -1754,7 +1739,6 @@ export class EventsService {
     const stateDocPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/PlayerStates/${user.uid}`;
     const spinLogPath = `${WEB_EVENTS_COLLECTION}/${event.EventId}/SpinLogs/${spinId}`;
     const userInventoryPath = `Users/${user.uid}/Inventory/${chosenItem.ItemId}`;
-    const userEventPath = `Users/${user.uid}/EventStates/${event.EventId}`;
 
     await this.firebase.commitWrites(
       [
@@ -1784,19 +1768,6 @@ export class EventsService {
             fields: this.firebase.objectToFields(
               spinRecord as unknown as Record<string, unknown>,
             ),
-          },
-        },
-        {
-          update: {
-            name: this.firebase.fullDocumentName(userEventPath),
-            fields: this.firebase.objectToFields({
-              EventId: event.EventId,
-              EventTitle: event.Title,
-              SpinTickets: updatedState.SpinTickets,
-              TotalSpins: updatedState.TotalSpins,
-              LastWonItem: chosenItem.ItemName,
-              LastUpdated: nowIso,
-            }),
           },
         },
       ],

@@ -62,10 +62,10 @@ export class ServersService {
     return DEFAULT_SERVER_RULES;
   }
 
-  // 🛡️ Bộ nhớ đệm RAM (10s) chống spam Firestore nhưng vẫn cập nhật nhanh
+  // 🛡️ Bộ nhớ đệm RAM (30s) chống spam Firestore nhưng vẫn cập nhật nhanh
   private cachedServers: GameServerResponse[] | null = null;
   private lastFetchTime = 0;
-  private readonly CACHE_TTL_MS = 10000; // 10 giây
+  private readonly CACHE_TTL_MS = 30000; // 30 giây
 
   private cachedMaintenance: {
     maintenance: boolean;

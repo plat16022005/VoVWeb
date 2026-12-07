@@ -530,11 +530,76 @@ function computeEquipStatScore(
   );
 }
 
+interface HeroCatalogEntry {
+  heroId: string;
+  heroName: string;
+  title: string;
+  role: string;
+  rarity: number;
+  rarityLabel: string;
+  image: string;
+  baseHp: number;
+  baseAtk: number;
+  baseDef: number;
+  baseSpeed: number;
+  baseCritRate: number;
+  baseCritDamage: number;
+  hpGrowthPerLevel: number;
+  atkGrowthPerLevel: number;
+  defGrowthPerLevel: number;
+}
+
+const SERVERS_CACHE_TTL_MS = 60_000;
+const CATALOG_CACHE_TTL_MS = 5 * 60_000;
+const USERS_LIST_CACHE_TTL_MS = 30_000;
+
 @Injectable()
 export class PlayerDataService {
   private readonly logger = new Logger(PlayerDataService.name);
+  private cachedServers: {
+    expiresAt: number;
+    items: PlayerServerInfo[];
+  } | null = null;
+  private cachedUserDocs: {
+    expiresAt: number;
+    docs: FirestoreRestDocument[];
+  } | null = null;
+  private cachedCatalogMaps: {
+    expiresAt: number;
+    value: {
+      itemMap: Map<
+        string,
+        {
+          itemName: string;
+          description: string;
+          iconUrl: string;
+          type: number;
+          rarity: number;
+          maxStack: number;
+          slot: number;
+          dropLocationHint: string;
+        }
+      >;
+      heroMap: Map<string, HeroCatalogEntry>;
+    };
+  } | null = null;
 
   constructor(private readonly firebase: GachaFirebaseService) {}
+
+  private async listCachedUsers(
+    token: string,
+  ): Promise<FirestoreRestDocument[]> {
+    const now = Date.now();
+    if (this.cachedUserDocs && now < this.cachedUserDocs.expiresAt) {
+      return this.cachedUserDocs.docs;
+    }
+    const docs = await this.firebase.listDocuments(USERS_COLLECTION, token);
+    this.cachedUserDocs = {
+      expiresAt: now + USERS_LIST_CACHE_TTL_MS,
+      docs,
+    };
+    return docs;
+  }
 
   private hasSubPermission(
     operator: AuthenticatedOperator,
@@ -572,6 +637,10 @@ export class PlayerDataService {
   }
 
   async getRegisteredServers(token: string): Promise<PlayerServerInfo[]> {
+    const now = Date.now();
+    if (this.cachedServers && now < this.cachedServers.expiresAt) {
+      return this.cachedServers.items;
+    }
     const serverDoc = await this.firebase
       .getDocument(SERVER_LIST_DOC_PATH, token)
       .catch(() => null);
@@ -602,6 +671,10 @@ export class PlayerDataService {
       }
       servers.sort((a, b) => a.ServerId.localeCompare(b.ServerId));
     }
+    this.cachedServers = {
+      expiresAt: now + SERVERS_CACHE_TTL_MS,
+      items: servers,
+    };
     return servers;
   }
 
@@ -662,8 +735,7 @@ export class PlayerDataService {
     const serverId = srv.ServerId;
     const q = (rawQuery || '').trim().toLowerCase();
 
-    const userDocs = await this.firebase.listDocuments(
-      USERS_COLLECTION,
+    const userDocs = await this.listCachedUsers(
       operator.authTokenForFirestore,
     );
 
@@ -781,8 +853,24 @@ export class PlayerDataService {
       return a.username.localeCompare(b.username, 'vi');
     });
 
-    // Giới hạn tối đa 60 tài khoản để truy vấn song song Profile & Wallet trên shard server-x mượt mà
-    const toProbe = candidates.slice(0, 60);
+    // Nếu có từ khóa tìm kiếm: lọc trước các tài khoản khớp để tránh probe thừa các shard
+    let probePool = candidates;
+    if (q) {
+      const preMatched = candidates.filter(
+        (c) =>
+          c.uid.toLowerCase().includes(q) ||
+          c.username.toLowerCase().includes(q) ||
+          c.email.toLowerCase().includes(q) ||
+          c.playerCode.toLowerCase().includes(q) ||
+          c.hintInGameName.toLowerCase().includes(q),
+      );
+      if (preMatched.length > 0) {
+        probePool = preMatched;
+      }
+    }
+
+    // Giới hạn tối đa 30 tài khoản để truy vấn song song Profile & Wallet trên shard server-x mượt mà
+    const toProbe = probePool.slice(0, 30);
     const BATCH_SIZE = 12;
     const summaries: PlayerShardSummaryItem[] = [];
 
@@ -903,6 +991,11 @@ export class PlayerDataService {
   // ==================== 2. CHI TIẾT HỒ SƠ, KHO TƯỚNG, TRANG BỊ, TIẾN TRÌNH & TÚI ĐỒ ====================
 
   private async loadCatalogMaps(token: string) {
+    const now = Date.now();
+    if (this.cachedCatalogMaps && now < this.cachedCatalogMaps.expiresAt) {
+      return this.cachedCatalogMaps.value;
+    }
+
     const [itemDocs, heroConfigDocs, charDocs] = await Promise.all([
       this.firebase
         .listDocuments(ITEM_CONFIGS_COLLECTION, token)
@@ -993,25 +1086,6 @@ export class PlayerDataService {
         slot,
         dropLocationHint,
       });
-    }
-
-    interface HeroCatalogEntry {
-      heroId: string;
-      heroName: string;
-      title: string;
-      role: string;
-      rarity: number;
-      rarityLabel: string;
-      image: string;
-      baseHp: number;
-      baseAtk: number;
-      baseDef: number;
-      baseSpeed: number;
-      baseCritRate: number;
-      baseCritDamage: number;
-      hpGrowthPerLevel: number;
-      atkGrowthPerLevel: number;
-      defGrowthPerLevel: number;
     }
 
     const heroMap = new Map<string, HeroCatalogEntry>();
@@ -1217,7 +1291,12 @@ export class PlayerDataService {
       }
     }
 
-    return { itemMap, heroMap };
+    const result = { itemMap, heroMap };
+    this.cachedCatalogMaps = {
+      expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
+      value: result,
+    };
+    return result;
   }
 
   private computeSingleHeroCombatPower(
@@ -2721,8 +2800,8 @@ export class PlayerDataService {
         '',
         false,
       );
-      const activePlayers = playersOnServer.slice(0, 25);
-      const perPlayerLimit = Math.max(15, Math.min(60, Math.ceil(scanLimit / 2)));
+      const activePlayers = playersOnServer.slice(0, 15);
+      const perPlayerLimit = Math.max(10, Math.min(30, Math.ceil(scanLimit / 3)));
 
       const BATCH_SIZE = 8;
       for (let i = 0; i < activePlayers.length; i += BATCH_SIZE) {

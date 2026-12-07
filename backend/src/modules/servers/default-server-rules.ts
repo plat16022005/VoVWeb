@@ -62,11 +62,11 @@ service cloud.firestore {
     }
 
     match /Leaderboards/{boardId} {
-      allow read: if isAuthenticated();
+      allow read: if true;
       allow write: if false;
 
       match /Rankings/{rankId} {
-        allow read: if isAuthenticated();
+        allow read: if true;
         allow write: if false;
       }
     }

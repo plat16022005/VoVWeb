@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   FirestoreBatchWrite,
+  FirestoreRestDocument,
   GachaFirebaseService,
 } from '../gacha/gacha-firebase.service.js';
 import { AuthenticatedOperator } from '../gacha/gacha.types.js';
@@ -226,9 +227,20 @@ function summarizeRewards(rewards: SystemMailRewards): string {
   return parts.length > 0 ? parts.join(' · ') : 'Không đính kèm quà';
 }
 
+const MAIL_SERVERS_CACHE_TTL_MS = 60_000;
+const MAIL_USERS_CACHE_TTL_MS = 30_000;
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
+  private cachedServers: {
+    expiresAt: number;
+    items: MailReferenceServer[];
+  } | null = null;
+  private cachedUserDocs: {
+    expiresAt: number;
+    docs: FirestoreRestDocument[];
+  } | null = null;
 
   constructor(private readonly firebase: GachaFirebaseService) {}
 
@@ -259,6 +271,10 @@ export class MailService {
   private async getRegisteredServers(
     token: string,
   ): Promise<MailReferenceServer[]> {
+    const now = Date.now();
+    if (this.cachedServers && now < this.cachedServers.expiresAt) {
+      return this.cachedServers.items;
+    }
     const serverDoc = await this.firebase
       .getDocument(SERVER_LIST_DOC_PATH, token)
       .catch(() => null);
@@ -289,6 +305,10 @@ export class MailService {
       }
       servers.sort((a, b) => a.ServerId.localeCompare(b.ServerId));
     }
+    this.cachedServers = {
+      expiresAt: now + MAIL_SERVERS_CACHE_TTL_MS,
+      items: servers,
+    };
     return servers;
   }
 
@@ -674,6 +694,7 @@ export class MailService {
   private async listMailsOnShard(
     serverId: string,
     token: string,
+    limitCount = 200,
   ): Promise<SystemMailDocument[]> {
     // Collection group query trên 1 shard: lấy đồng thời cả
     // 1) Mailbox/{mailId} (thư toàn server)
@@ -682,6 +703,7 @@ export class MailService {
       '',
       {
         from: [{ collectionId: MAILBOX_COLLECTION, allDescendants: true }],
+        limit: limitCount,
       },
       token,
       serverId,
@@ -831,10 +853,20 @@ export class MailService {
   ): Promise<MailPlayerSearchItem[]> {
     const q = (rawQuery || '').trim().toLowerCase();
     const targetServer = (rawServerId || '').trim().toLowerCase();
-    const docs = await this.firebase.listDocuments(
-      USERS_COLLECTION,
-      operator.authTokenForFirestore,
-    );
+    const now = Date.now();
+    let docs: FirestoreRestDocument[];
+    if (this.cachedUserDocs && now < this.cachedUserDocs.expiresAt) {
+      docs = this.cachedUserDocs.docs;
+    } else {
+      docs = await this.firebase.listDocuments(
+        USERS_COLLECTION,
+        operator.authTokenForFirestore,
+      );
+      this.cachedUserDocs = {
+        expiresAt: now + MAIL_USERS_CACHE_TTL_MS,
+        docs,
+      };
+    }
 
     const results: MailPlayerSearchItem[] = [];
     for (const doc of docs) {

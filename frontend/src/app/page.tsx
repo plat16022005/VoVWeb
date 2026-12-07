@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { soundEngine } from "@/services/audio.service";
-import { playersService } from "@/services/players.service";
-import { DEFAULT_LEADERBOARD, LeaderboardEntry } from "@/data/leaderboard";
 
 import StarCanvas from "@/components/common/StarCanvas";
 import Navbar from "@/components/home/Navbar";
@@ -25,44 +23,22 @@ export default function HonkaiStarRailHome() {
   // Global & Audio States
   const [bgmPlaying, setBgmPlaying] = useState(false);
   const [serverOnline, setServerOnline] = useState(true);
-  const [livePlayers, setLivePlayers] = useState<LeaderboardEntry[]>(DEFAULT_LEADERBOARD);
 
   // Modals
   const [trailerModalOpen, setTrailerModalOpen] = useState(false);
   const [playModalOpen, setPlayModalOpen] = useState(false);
   const [rewardsModalOpen, setRewardsModalOpen] = useState(false);
 
-  // Fetch live players & server status on mount
+  // Check backend health on mount
   useEffect(() => {
     let isSubscribed = true;
 
-    // Check backend health
     fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api"}/health`)
       .then((res) => {
         if (isSubscribed) setServerOnline(res.ok);
       })
       .catch(() => {
         if (isSubscribed) setServerOnline(false);
-      });
-
-    // Fetch players for leaderboard
-    playersService
-      .getAll()
-      .then((data) => {
-        if (isSubscribed && Array.isArray(data) && data.length > 0) {
-          const mapped: LeaderboardEntry[] = data.map((p, idx) => ({
-            rank: idx + 1,
-            username: p.username || `Commander_${idx + 1}`,
-            level: p.level || 50 + idx * 2,
-            path: idx % 2 === 0 ? "Xạ Thủ" : "Đấu Sĩ",
-            progress: `${Math.min(100, 75 + idx * 5)}%`,
-            server: "Veyra-01",
-          }));
-          setLivePlayers(mapped);
-        }
-      })
-      .catch(() => {
-        // Keep default pioneers smoothly if backend is offline
       });
 
     return () => {
@@ -119,7 +95,6 @@ export default function HonkaiStarRailHome() {
 
       {/* Hall of Fame / Leaderboard */}
       <LeaderboardSection
-        players={livePlayers}
         onOpenPlayModal={() => setPlayModalOpen(true)}
       />
 

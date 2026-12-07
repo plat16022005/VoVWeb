@@ -95,6 +95,24 @@ describe('MailService', () => {
     expect(res[0].uid).toBe('uid_1');
     expect(res[0].inGameName).toBe('Nữ Vương Hitomi');
     expect(res[0].characterLevel).toBe(60);
+
+    // Lần gọi tiếp theo trong TTL 30s tái sử dụng danh sách Users đã cache
+    const res2 = await service.searchPlayers(adminOp, 'other', 'server-2');
+    expect(res2).toHaveLength(1);
+    expect(firebaseMock.listDocuments).toHaveBeenCalledTimes(1);
+  });
+
+  it('getAllMails giới hạn số lượng truy vấn Collection Group trên mỗi shard', async () => {
+    await service.getAllMails(adminOp, 'server-1');
+    expect(firebaseMock.runQuery).toHaveBeenCalledWith(
+      '',
+      expect.objectContaining({
+        from: [{ collectionId: 'Mailbox', allDescendants: true }],
+        limit: 200,
+      }),
+      adminOp.authTokenForFirestore,
+      'server-1',
+    );
   });
 
   it('sendMail kiểm tra dữ liệu đầu vào và chặn thư cá nhân gửi cho ALL server', async () => {

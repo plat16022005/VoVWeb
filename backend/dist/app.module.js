@@ -17,6 +17,7 @@ import { GiftcodesModule } from './modules/giftcodes/giftcodes.module.js';
 import { MailModule } from './modules/mail/mail.module.js';
 import { PlayerDataModule } from './modules/player-data/player-data.module.js';
 import { TicketsModule } from './modules/tickets/tickets.module.js';
+import { LeaderboardModule } from './modules/leaderboard/leaderboard.module.js';
 let AppModule = class AppModule {
 };
 AppModule = __decorate([
@@ -32,6 +33,7 @@ AppModule = __decorate([
             MailModule,
             PlayerDataModule,
             TicketsModule,
+            LeaderboardModule,
         ],
         controllers: [AppController],
         providers: [AppService],

@@ -12,7 +12,10 @@ import AccountFormModal from "./AccountFormModal";
 import ConfirmModal from "./ConfirmModal";
 import BanAccountModal from "./BanAccountModal";
 import { AdminAccount, BanDetails } from "@/data/adminAccounts";
-import { adminService } from "@/services/admin.service";
+import {
+  adminService,
+  computeAccountStatsFromList,
+} from "@/services/admin.service";
 import { soundEngine } from "@/services/audio.service";
 import { useAuth } from "@/services/auth.service";
 
@@ -84,10 +87,8 @@ export default function AdminAccountsView() {
     else setLoading(true);
 
     try {
-      const [accList, statsData] = await Promise.all([
-        adminService.getAccounts(),
-        adminService.getStats(),
-      ]);
+      const accList = await adminService.getAccounts();
+      const statsData = computeAccountStatsFromList(accList);
       setAccounts(accList);
       setStats(statsData);
       if (isRefresh) {
