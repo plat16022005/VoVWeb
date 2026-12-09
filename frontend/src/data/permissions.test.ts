@@ -7,13 +7,14 @@ import {
 } from "./permissions";
 
 describe("Hệ thống phân quyền RBAC (permissions.ts)", () => {
-  it("khai báo đủ 4 nhóm chức năng lớn của Manager", () => {
+  it("khai báo đủ 5 nhóm chức năng lớn của Manager", () => {
     const groupIds = PERMISSION_GROUPS.map((g) => g.id);
     expect(groupIds).toEqual([
       "content_management",
       "game_data",
       "event_management",
       "player_support",
+      "analytics_reports",
     ]);
   });
 
@@ -26,6 +27,12 @@ describe("Hệ thống phân quyền RBAC (permissions.ts)", () => {
     expect(supportPerms).toContain("support.player.view");
     expect(supportPerms).toContain("support.player.activity_logs");
     expect(supportPerms).toContain("support.player.revoke_item");
+    const analyticsPerms = getAllSubPermissionIds("analytics_reports");
+    expect(analyticsPerms).toContain("analytics.overview.view");
+    expect(analyticsPerms).toContain("analytics.gameplay.view");
+    expect(analyticsPerms).toContain("analytics.retention.view");
+    expect(analyticsPerms).toContain("analytics.player.detail");
+    expect(analyticsPerms).toContain("analytics.rebuild");
     expect(getAllSubPermissionIds("unknown_group")).toEqual([]);
   });
 

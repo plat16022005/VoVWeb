@@ -10,8 +10,9 @@ import ManagerContentHubView, { ContentSubTab } from "./ManagerContentHubView";
 import ManagerGameDataView, { GameDataSubTab } from "./gamedata/ManagerGameDataView";
 import ManagerEventsView, { EventHubSubTab } from "./events/ManagerEventsView";
 import ManagerSupportView, { SupportSubTab } from "./support/ManagerSupportView";
+import AnalyticsDashboardContent from "@/components/analytics/AnalyticsDashboardContent";
 import { useAuth } from "@/services/auth.service";
-import { hasPermissionGroup } from "@/data/permissions";
+import { hasPermission, hasPermissionGroup } from "@/data/permissions";
 
 interface ManagerPortalViewProps {
   initialTab?: ManagerTab;
@@ -47,7 +48,9 @@ export default function ManagerPortalView({
   };
 
   const sectionKey: ManagerSectionKey =
-    initialTab === "content"
+    initialTab === "analytics"
+      ? "analytics"
+      : initialTab === "content"
       ? `content:${initialContentSubTab}`
       : initialTab === "gamedata"
         ? `gamedata:${initialGameDataSubTab}`
@@ -85,6 +88,53 @@ export default function ManagerPortalView({
         {/* Tab Content Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {initialTab === "overview" && <ManagerOverviewTab />}
+
+          {initialTab === "analytics" &&
+            (hasPermissionGroup(currentUser, "analytics_reports") ? (
+              <AnalyticsDashboardContent
+                portal="manager"
+                canViewOverview={
+                  currentUser?.role === "Admin" ||
+                  hasPermission(currentUser, "analytics.overview.view")
+                }
+                canViewGameplay={
+                  currentUser?.role === "Admin" ||
+                  hasPermission(currentUser, "analytics.gameplay.view")
+                }
+                canViewRetention={
+                  currentUser?.role === "Admin" ||
+                  hasPermission(currentUser, "analytics.retention.view")
+                }
+                canViewPlayerDetail={
+                  currentUser?.role === "Admin" ||
+                  hasPermission(currentUser, "analytics.player.detail")
+                }
+                canRebuild={
+                  currentUser?.role === "Admin" ||
+                  hasPermission(currentUser, "analytics.rebuild")
+                }
+                onToast={(_type, msg) => showToast(msg)}
+              />
+            ) : (
+              <div className="py-20 flex flex-col items-center justify-center text-center space-y-4 animate-fade-in">
+                <span className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider">
+                  Hạn Chế Truy Cập
+                </span>
+                <h2 className="text-xl font-bold text-white font-[family-name:var(--font-rajdhani)] tracking-wider uppercase">
+                  Giới Hạn Quyền Truy Cập
+                </h2>
+                <p className="text-sm text-slate-400 max-w-md font-sans">
+                  Tài khoản của bạn chưa được cấp quyền truy cập Nhóm chức năng{" "}
+                  <strong>Thống Kê &amp; Báo Cáo</strong>. Vui lòng liên hệ Quản Trị Viên (Admin) để được thêm vào nhóm.
+                </p>
+                <Link
+                  href="/manager"
+                  className="mt-2 px-5 py-2.5 rounded-xl bg-white/5 border border-white/10 hover:border-[#f5c767] text-white text-xs font-mono font-semibold transition-all"
+                >
+                  ← Quay lại Tổng Quan Vận Hành
+                </Link>
+              </div>
+            ))}
 
           {initialTab === "content" &&
             (hasPermissionGroup(currentUser, "content_management") ? (

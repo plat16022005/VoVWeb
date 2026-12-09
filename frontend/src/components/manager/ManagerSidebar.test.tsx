@@ -73,6 +73,25 @@ describe("ManagerSidebar", () => {
     expect(indicatorDot?.className).not.toContain("bg-[#3fe9d6]");
   });
 
+  it("applies unified gold active style on the analytics link (/manager/analytics)", () => {
+    mockPathname = "/manager/analytics";
+    render(<ManagerSidebar isMobileOpen={false} onCloseMobile={vi.fn()} />);
+
+    const analyticsLink = screen.getByRole("link", {
+      name: /Thống Kê & Báo Cáo/i,
+    });
+    expect(analyticsLink.className).toContain("text-[#f5c767]");
+    expect(analyticsLink.className).toContain("border-[#f5c767]");
+
+    for (const cls of FORBIDDEN_PER_TAB_ACCENT_CLASSES) {
+      expect(analyticsLink.className).not.toContain(cls);
+    }
+
+    const overviewLink = screen.getByRole("link", { name: /Tổng Quan Vận Hành/i });
+    const overviewDot = overviewLink.querySelector("span.w-2.h-2.rounded-full");
+    expect(overviewDot?.className).toContain("bg-slate-600");
+  });
+
   it.each([
     {
       pathname: "/manager/contents",

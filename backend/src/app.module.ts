@@ -12,6 +12,7 @@ import { MailModule } from './modules/mail/mail.module.js';
 import { PlayerDataModule } from './modules/player-data/player-data.module.js';
 import { TicketsModule } from './modules/tickets/tickets.module.js';
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module.js';
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { LeaderboardModule } from './modules/leaderboard/leaderboard.module.js';
     PlayerDataModule,
     TicketsModule,
     LeaderboardModule,
+    AnalyticsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
