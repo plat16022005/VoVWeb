@@ -6,6 +6,7 @@ import { ManagerTab } from "./ManagerSidebar";
 
 export type ManagerSectionKey =
   | "overview"
+  | "analytics"
   | "content:overview"
   | "content:blog"
   | "content:facebook"
@@ -36,6 +37,12 @@ const SECTION_META: Record<
     title: "Cổng Điều Hành Vận Hành (Manager Portal)",
     subtitle:
       "Tổng quan các phân hệ nghiệp vụ, trạng thái phiên làm việc và sổ tay quy chuẩn vận hành.",
+  },
+  analytics: {
+    group: "Thống Kê & Báo Cáo",
+    title: "Phân Tích Chỉ Số & Hiệu Suất Game",
+    subtitle:
+      "Theo dõi DAU/WAU/MAU, dòng chảy kinh tế, phễu tân thủ, tỷ lệ giữ chân và meta theo cụm máy chủ.",
   },
   "content:overview": {
     group: "Quản Lý Nội Dung",
@@ -119,6 +126,7 @@ const SECTION_META: Record<
 
 const FALLBACK_BY_TAB: Record<ManagerTab, ManagerSectionKey> = {
   overview: "overview",
+  analytics: "analytics",
   content: "content:overview",
   gamedata: "gamedata:characters",
   events: "events:minigames",

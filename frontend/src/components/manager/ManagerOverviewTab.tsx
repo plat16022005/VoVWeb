@@ -12,6 +12,7 @@ import {
 
 type WorkspaceCategoryFilter =
   | "ALL"
+  | "analytics_reports"
   | "content_management"
   | "game_data"
   | "event_management"
@@ -30,10 +31,17 @@ export default function ManagerOverviewTab() {
     useState<boolean>(false);
 
   // Kiểm tra nhóm quyền lớn
+  const hasAnalyticsGroup = hasPermissionGroup(currentUser, "analytics_reports");
   const hasContentGroup = hasPermissionGroup(currentUser, "content_management");
   const hasGameDataGroup = hasPermissionGroup(currentUser, "game_data");
   const hasEventGroup = hasPermissionGroup(currentUser, "event_management");
   const hasSupportGroup = hasPermissionGroup(currentUser, "player_support");
+
+  const canAccessAnalytics =
+    isAdmin ||
+    hasPermission(currentUser, "analytics.overview.view") ||
+    hasPermission(currentUser, "analytics.gameplay.view") ||
+    hasPermission(currentUser, "analytics.retention.view");
 
   // Kiểm tra quyền truy cập từng phân hệ con (Sub-modules)
   const canAccessBlog =
@@ -99,6 +107,24 @@ export default function ManagerOverviewTab() {
   // Danh sách các phân hệ con chuyên sâu trong Cổng Điều Hành Manager
   const operationalWorkspaces = useMemo(() => {
     return [
+      {
+        id: "ws-analytics",
+        groupId: "analytics_reports" as const,
+        groupTitle: "Thống Kê & Báo Cáo",
+        title: "Trung Tâm Thống Kê & KPI Game",
+        href: "/manager/analytics",
+        accent: "cyan" as const,
+        hasAccess: hasAnalyticsGroup && canAccessAnalytics,
+        description:
+          "Theo dõi chỉ số DAU/WAU/MAU, tăng trưởng người chơi mới, dòng chảy kinh tế, phễu tân thủ, tỷ lệ giữ chân và meta Valkyria theo cụm máy chủ.",
+        capabilities: [
+          { id: "analytics.overview.view", label: "Tổng quan & Kinh tế" },
+          { id: "analytics.gameplay.view", label: "Máy chủ & Phễu" },
+          { id: "analytics.retention.view", label: "Cohort & Top 20" },
+          { id: "analytics.player.detail", label: "Chi tiết người chơi" },
+          { id: "analytics.rebuild", label: "Tổng hợp lại" },
+        ],
+      },
       {
         id: "ws-blog",
         groupId: "content_management" as const,
@@ -251,10 +277,12 @@ export default function ManagerOverviewTab() {
       },
     ];
   }, [
+    hasAnalyticsGroup,
     hasContentGroup,
     hasGameDataGroup,
     hasEventGroup,
     hasSupportGroup,
+    canAccessAnalytics,
     canAccessBlog,
     canAccessFacebook,
     canAccessCharacters,
@@ -552,6 +580,7 @@ export default function ManagerOverviewTab() {
             {(
               [
                 { key: "ALL", label: "Tất Cả" },
+                { key: "analytics_reports", label: "Thống Kê & Báo Cáo" },
                 { key: "content_management", label: "Nội Dung & MXH" },
                 { key: "game_data", label: "Dữ Liệu Game" },
                 { key: "event_management", label: "Sự Kiện & Giftcode" },

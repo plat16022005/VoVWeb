@@ -13,6 +13,7 @@ export interface SubPermission {
     | "mail"
     | "player"
     | "ticket"
+    | "analytics"
     | "general";
   categoryTitle: string;
 }
@@ -328,6 +329,50 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
         description: "Nhận xử lý phiếu được giao, phản hồi người chơi, ghi chú nội bộ, chọn phương án giải quyết và cập nhật kết quả đóng phiếu. Cho phép được Quản Trị Viên chuyển giao phiếu.",
         category: "ticket",
         categoryTitle: "Phiếu Báo Lỗi & Yêu Cầu Hỗ Trợ",
+      },
+    ],
+  },
+  {
+    id: "analytics_reports",
+    title: "Thống Kê & Báo Cáo",
+    code: "ANALYTICS_OPS",
+    description: "Theo dõi chỉ số tăng trưởng DAU/WAU/MAU, kinh tế game, phễu tân thủ, tỷ lệ giữ chân Cohort, meta tướng và thống kê từng người chơi.",
+    icon: "",
+    subPermissions: [
+      {
+        id: "analytics.overview.view",
+        title: "Xem Tổng Quan KPI, Tăng Trưởng & Kinh Tế",
+        description: "Xem tổng số tài khoản, DAU/WAU/MAU, tỷ lệ chuyển đổi Guest, biểu đồ xu hướng theo ngày và dòng chảy Vàng/Ngọc/Thể lực.",
+        category: "analytics",
+        categoryTitle: "Báo Cáo Tăng Trưởng & Kinh Tế",
+      },
+      {
+        id: "analytics.gameplay.view",
+        title: "Xem Thống Kê Máy Chủ, Phễu Tân Thủ & Meta Tướng",
+        description: "Xem phễu chuyển đổi 15 bước, thống kê từng cụm máy chủ, phân bố cấp độ/trang bị, tiến độ vượt ải và tỷ lệ chọn Valkyria.",
+        category: "analytics",
+        categoryTitle: "Phân Tích Gameplay & Cụm Máy Chủ",
+      },
+      {
+        id: "analytics.retention.view",
+        title: "Xem Phân Khúc Vòng Đời, Cohort Giữ Chân & Top 20",
+        description: "Xem phân khúc vòng đời người chơi, ma trận giữ chân theo ngày đăng ký (D1/D3/D7/D14/D30) và bảng xếp hạng Top 20.",
+        category: "analytics",
+        categoryTitle: "Phân Khúc & Giữ Chân Người Chơi",
+      },
+      {
+        id: "analytics.player.detail",
+        title: "Tra Cứu Thống Kê Chi Tiết Từng Người Chơi",
+        description: "Xem hồ sơ phân tích chuyên sâu, tuổi tài khoản, phân khúc vòng đời và toàn bộ chỉ số tích lũy của từng Chỉ Huy.",
+        category: "analytics",
+        categoryTitle: "Phân Khúc & Giữ Chân Người Chơi",
+      },
+      {
+        id: "analytics.rebuild",
+        title: "Kích Hoạt Tổng Hợp Lại Dữ Liệu Thống Kê",
+        description: "Chạy tác vụ tổng hợp lại toàn bộ báo cáo thống kê tức thì theo yêu cầu vận hành.",
+        category: "analytics",
+        categoryTitle: "Tác Vụ Đồng Bộ Báo Cáo",
       },
     ],
   },

@@ -8,7 +8,13 @@ import { useAuth } from "@/services/auth.service";
 import { hasPermission, hasPermissionGroup } from "@/data/permissions";
 import GameLogo from "@/components/common/GameLogo";
 
-export type ManagerTab = "overview" | "content" | "gamedata" | "events" | "support";
+export type ManagerTab =
+  | "overview"
+  | "analytics"
+  | "content"
+  | "gamedata"
+  | "events"
+  | "support";
 
 interface SidebarChildItem {
   id: string;
@@ -113,6 +119,12 @@ export default function ManagerSidebar({
     hasPermission(currentUser, "support.ticket.view") ||
     hasPermission(currentUser, "support.ticket.process");
 
+  const hasAnalyticsAccess =
+    currentUser?.role === "Admin" ||
+    hasPermission(currentUser, "analytics.overview.view") ||
+    hasPermission(currentUser, "analytics.gameplay.view") ||
+    hasPermission(currentUser, "analytics.retention.view");
+
   const contentChildren: SidebarChildItem[] = [
     ...(hasBlogAccess || hasFacebookAccess
       ? [{ id: "content-overview", title: "Tổng Quan Nội Dung", href: "/manager/contents" }]
@@ -196,6 +208,20 @@ export default function ManagerSidebar({
         </svg>
       ),
     },
+    ...(hasPermissionGroup(currentUser, "analytics_reports") && hasAnalyticsAccess
+      ? [
+          {
+            id: "analytics" as ManagerTab,
+            title: "Thống Kê & Báo Cáo",
+            href: "/manager/analytics",
+            icon: (
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+            ),
+          },
+        ]
+      : []),
     ...(hasPermissionGroup(currentUser, "content_management") && contentChildren.length > 0
       ? [
           {
@@ -257,15 +283,17 @@ export default function ManagerSidebar({
 
   // Xác định nhóm đang hoạt động dựa theo pathname hiện tại
   const activeGroupId: ManagerTab =
-    pathname.startsWith("/manager/contents") || pathname.startsWith("/manager/content")
-      ? "content"
-      : pathname.startsWith("/manager/gamedata") || pathname.startsWith("/manager/gacha")
-        ? "gamedata"
-        : pathname.startsWith("/manager/events")
-          ? "events"
-          : pathname.startsWith("/manager/support")
-            ? "support"
-            : currentTab || "overview";
+    pathname.startsWith("/manager/analytics")
+      ? "analytics"
+      : pathname.startsWith("/manager/contents") || pathname.startsWith("/manager/content")
+        ? "content"
+        : pathname.startsWith("/manager/gamedata") || pathname.startsWith("/manager/gacha")
+          ? "gamedata"
+          : pathname.startsWith("/manager/events")
+            ? "events"
+            : pathname.startsWith("/manager/support")
+              ? "support"
+              : currentTab || "overview";
 
   const [toggledGroups, setToggledGroups] = useState<Record<string, boolean>>({});
 
