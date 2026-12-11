@@ -2,11 +2,15 @@ import {
   AnalyticsDailyPoint,
   AnalyticsDailyServerBreakdown,
   AnalyticsEconomyFlow,
+  AnalyticsFpsBucketKey,
   AnalyticsFunnel,
   AnalyticsFunnelStep,
   AnalyticsHeroMetricItem,
   AnalyticsLevelBucketKey,
   AnalyticsOverview,
+  AnalyticsPlatformCounts,
+  AnalyticsPlatformKey,
+  AnalyticsPlatformPerformanceMap,
   AnalyticsPlaytimeBucketKey,
   AnalyticsProviderBreakdown,
   AnalyticsRetentionCohort,
@@ -39,6 +43,109 @@ const PLAYTIME_BUCKET_KEYS: readonly AnalyticsPlaytimeBucketKey[] = [
   '5-20h',
   '20h+',
 ];
+const PLATFORM_KEYS: readonly AnalyticsPlatformKey[] = [
+  'pc',
+  'web',
+  'android',
+  'ios',
+  'other',
+];
+const FPS_BUCKET_KEYS: readonly AnalyticsFpsBucketKey[] = [
+  '<30',
+  '30-45',
+  '45-60',
+  '60-90',
+  '90+',
+];
+
+export function normalizePlatformKey(raw: unknown): AnalyticsPlatformKey | '' {
+  const s = asString(raw).trim().toLowerCase();
+  if (!s) return '';
+  if (s.includes('android')) return 'android';
+  if (s.includes('web')) return 'web';
+  if (s.includes('ios') || s.includes('iphone') || s.includes('ipad')) {
+    return 'ios';
+  }
+  if (
+    s === 'pc' ||
+    s.includes('windows') ||
+    s.includes('osx') ||
+    s.includes('mac') ||
+    s.includes('linux') ||
+    s.includes('standalone')
+  ) {
+    return 'pc';
+  }
+  return 'other';
+}
+
+export function normalizePlatformCounts(
+  raw: unknown,
+  roundDecimal = false,
+): AnalyticsPlatformCounts {
+  const rec = asRecord(raw);
+  const out: AnalyticsPlatformCounts = {
+    pc: 0,
+    web: 0,
+    android: 0,
+    ios: 0,
+    other: 0,
+  };
+  for (const key of PLATFORM_KEYS) {
+    const val = Number(rec[key]);
+    if (!Number.isFinite(val) || val <= 0) {
+      out[key] = 0;
+    } else {
+      out[key] = roundDecimal ? Math.round(val * 100) / 100 : Math.trunc(val);
+    }
+  }
+  return out;
+}
+
+export function normalizePlatformPerformanceMap(
+  raw: unknown,
+): AnalyticsPlatformPerformanceMap {
+  const rec = asRecord(raw);
+  const out = {} as AnalyticsPlatformPerformanceMap;
+  for (const key of PLATFORM_KEYS) {
+    const item = asRecord(rec[key]);
+    const avgFpsRaw = Number(item.AvgFps);
+    const playHoursRaw = Number(item.PlaytimeHours);
+    out[key] = {
+      UsersCount: Math.max(0, toSafeInt(item.UsersCount, 0)),
+      FpsTrackedUsersCount: Math.max(
+        0,
+        toSafeInt(item.FpsTrackedUsersCount, 0),
+      ),
+      PlaytimeHours:
+        Number.isFinite(playHoursRaw) && playHoursRaw > 0
+          ? Math.round(playHoursRaw * 100) / 100
+          : 0,
+      AvgFps:
+        Number.isFinite(avgFpsRaw) && avgFpsRaw > 0
+          ? Math.round(avgFpsRaw * 10) / 10
+          : 0,
+    };
+  }
+  return out;
+}
+
+export function normalizeFpsDistribution(
+  raw: unknown,
+): Record<AnalyticsFpsBucketKey, number> {
+  const rec = asRecord(raw);
+  const out: Record<AnalyticsFpsBucketKey, number> = {
+    '<30': 0,
+    '30-45': 0,
+    '45-60': 0,
+    '60-90': 0,
+    '90+': 0,
+  };
+  for (const key of FPS_BUCKET_KEYS) {
+    out[key] = Math.max(0, toSafeInt(rec[key], 0));
+  }
+  return out;
+}
 
 export function normalizePlaytimeDistribution(
   raw: unknown,
@@ -190,9 +297,11 @@ export function normalizeOverview(raw: unknown): AnalyticsOverview | null {
   const newUsers = asRecord(rec.NewUsers);
   const engagement = asRecord(rec.Engagement);
   const playtime = asRecord(rec.Playtime);
+  const performance = asRecord(rec.Performance);
   const lifetime = asRecord(rec.Lifetime);
   const ops = asRecord(rec.Operations);
   const providerBreakdown = normalizeProviderBreakdown(rec.ProviderBreakdown);
+  const overallAvgFpsRaw = Number(performance.OverallAvgFps);
 
   const guestLinkedCount = Math.max(
     0,
@@ -219,6 +328,11 @@ export function normalizeOverview(raw: unknown): AnalyticsOverview | null {
   return {
     TotalUsers: Math.max(0, toSafeInt(rec.TotalUsers, 0)),
     ProviderBreakdown: providerBreakdown,
+    PlatformBreakdown: normalizePlatformCounts(rec.PlatformBreakdown, false),
+    PlatformPlaytimeHours: normalizePlatformCounts(
+      rec.PlatformPlaytimeHours,
+      true,
+    ),
     GuestLinkedCount: guestLinkedCount,
     GuestConversionRate: toSafeFloat(rec.GuestConversionRate, 0),
     RoleBreakdown: normalizeNumberMap(rec.RoleBreakdown),
@@ -270,6 +384,17 @@ export function normalizeOverview(raw: unknown): AnalyticsOverview | null {
           : dau > 0
             ? Math.round((todayPlaytimeSec / dau / 60) * 10) / 10
             : 0,
+    },
+    Performance: {
+      OverallAvgFps:
+        Number.isFinite(overallAvgFpsRaw) && overallAvgFpsRaw > 0
+          ? Math.round(overallAvgFpsRaw * 10) / 10
+          : 0,
+      FpsTrackedUsersCount: Math.max(
+        0,
+        toSafeInt(performance.FpsTrackedUsersCount, 0),
+      ),
+      ByPlatform: normalizePlatformPerformanceMap(performance.ByPlatform),
     },
     Lifetime: {
       TotalLogins: Math.max(0, toSafeInt(lifetime.TotalLogins, 0)),
@@ -332,6 +457,23 @@ export function normalizeDailyPoint(
   const dau = Math.max(0, toSafeInt(rec.ActiveUsersCount, 0));
   const pSec = Math.max(0, toSafeInt(rec.TotalPlaytimeSeconds, 0));
   const pSess = Math.max(0, toSafeInt(rec.TotalSessions, 0));
+  const dFpsSum = Number(rec.FpsWeightedSum) || 0;
+  const dFpsWeight = Number(rec.FpsWeightSeconds) || 0;
+  const rawPlatFps = asRecord(rec.PlatformFps);
+  const platformAvgFps: AnalyticsPlatformCounts = {
+    pc: 0,
+    web: 0,
+    android: 0,
+    ios: 0,
+    other: 0,
+  };
+  for (const pk of PLATFORM_KEYS) {
+    const pf = asRecord(rawPlatFps[pk]);
+    const pfSum = Number(pf.WeightedSum) || 0;
+    const pfWeight = Number(pf.WeightSeconds) || 0;
+    platformAvgFps[pk] =
+      pfWeight > 0 ? Math.round((pfSum / pfWeight) * 10) / 10 : 0;
+  }
 
   return {
     Date: asString(rec.Date, dateKey) || dateKey,
@@ -347,6 +489,12 @@ export function normalizeDailyPoint(
       dau > 0 ? Math.round((pSec / dau / 60) * 10) / 10 : 0,
     AvgSessionMinutes:
       pSess > 0 ? Math.round((pSec / pSess / 60) * 10) / 10 : 0,
+    AvgFps: dFpsWeight > 0 ? Math.round((dFpsSum / dFpsWeight) * 10) / 10 : 0,
+    PlatformPlaytimeSeconds: normalizePlatformCounts(
+      rec.PlatformPlaytimeSeconds,
+      false,
+    ),
+    PlatformAvgFps: platformAvgFps,
     BattleStarts: Math.max(0, toSafeInt(rec.BattleStarts, 0)),
     BattleWins: Math.max(0, toSafeInt(rec.BattleWins, 0)),
     ChapterChestClaims: Math.max(0, toSafeInt(rec.ChapterChestClaims, 0)),
@@ -503,6 +651,13 @@ export function normalizeServerSummary(
     PlaytimeDistribution: normalizePlaytimeDistribution(
       rec.PlaytimeDistribution,
     ),
+    PlatformBreakdown: normalizePlatformCounts(rec.PlatformBreakdown, false),
+    AvgFps:
+      Number.isFinite(Number(rec.AvgFps)) && Number(rec.AvgFps) > 0
+        ? Math.round(Number(rec.AvgFps) * 10) / 10
+        : 0,
+    FpsTrackedPlayers: Math.max(0, toSafeInt(rec.FpsTrackedPlayers, 0)),
+    FpsByPlatform: normalizePlatformPerformanceMap(rec.FpsByPlatform),
     EconomyHoldings: {
       TotalGold: Math.max(0, toSafeInt(econ.TotalGold, 0)),
       AvgGold: Math.max(0, toSafeInt(econ.AvgGold, 0)),
@@ -524,6 +679,23 @@ function normalizeTopPlayerRows(
     .map((item) => {
       const rec = asRecord(item);
       const serverId = asString(rec.ServerId, 'server-1') || 'server-1';
+      const avgFpsRaw = Number(rec.AvgFps);
+      const lastFpsRaw = Number(rec.LastFps);
+      const rawFpsByPlat = asRecord(rec.AvgFpsByPlatform);
+      const avgFpsByPlatform: Record<string, number> = {};
+      for (const [k, v] of Object.entries(rawFpsByPlat)) {
+        const pk = normalizePlatformKey(k);
+        const fv = Number(v);
+        if (pk && Number.isFinite(fv) && fv > 0) {
+          avgFpsByPlatform[pk] = Math.round(fv * 10) / 10;
+        }
+      }
+      const platformsUsed = Array.isArray(rec.PlatformsUsed)
+        ? rec.PlatformsUsed.map((p) => normalizePlatformKey(p)).filter(
+            (p): p is AnalyticsPlatformKey => Boolean(p),
+          )
+        : [];
+
       return {
         Uid: asString(rec.Uid),
         Username: asString(rec.Username),
@@ -531,6 +703,8 @@ function normalizeTopPlayerRows(
         ServerId: serverId,
         ServerName: serverNameMap.get(serverId) || serverId,
         Provider: asString(rec.Provider, 'Email') || 'Email',
+        Platform: normalizePlatformKey(rec.Platform) || '',
+        PlatformsUsed: Array.from(new Set(platformsUsed)),
         Level: Math.max(1, toSafeInt(rec.Level, 1)),
         TotalCombatPower: Math.max(0, toSafeInt(rec.TotalCombatPower, 0)),
         MaxStage: asString(rec.MaxStage, '1-1') || '1-1',
@@ -555,6 +729,15 @@ function normalizeTopPlayerRows(
           rec.LongestSessionMinutes !== undefined
             ? Math.round(Number(rec.LongestSessionMinutes) * 10) / 10
             : 0,
+        AvgFps:
+          Number.isFinite(avgFpsRaw) && avgFpsRaw > 0
+            ? Math.round(avgFpsRaw * 10) / 10
+            : 0,
+        LastFps:
+          Number.isFinite(lastFpsRaw) && lastFpsRaw > 0
+            ? Math.round(lastFpsRaw * 10) / 10
+            : 0,
+        AvgFpsByPlatform: avgFpsByPlatform,
         LastActiveAt: asString(rec.LastActiveAt),
       };
     })
@@ -581,6 +764,9 @@ export function normalizeUserSegments(
       Banned: Math.max(0, toSafeInt(lifecycle.Banned, 0)),
     },
     ProviderCounts: normalizeProviderBreakdown(rec.ProviderCounts),
+    PlatformCounts: normalizePlatformCounts(rec.PlatformCounts, false),
+    PlatformFpsSummary: normalizePlatformPerformanceMap(rec.PlatformFpsSummary),
+    FpsDistribution: normalizeFpsDistribution(rec.FpsDistribution),
     RetentionSummary: {
       AvgD1: toSafeFloat(retention.AvgD1, 0),
       AvgD3: toSafeFloat(retention.AvgD3, 0),
@@ -656,6 +842,54 @@ export function normalizeRetentionCohort(
 
 export function normalizePlayerStats(raw: unknown): PlayerUserStats {
   const rec = asRecord(raw);
+  const rawPlayByPlat = asRecord(rec.PlaytimeByPlatform);
+  const playtimeByPlatform: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rawPlayByPlat)) {
+    const pk = normalizePlatformKey(k);
+    const sec = Math.max(0, toSafeInt(v, 0));
+    if (pk && sec > 0) {
+      playtimeByPlatform[pk] = (playtimeByPlatform[pk] || 0) + sec;
+    }
+  }
+
+  const rawFpsByPlat = asRecord(rec.FpsByPlatform);
+  const fpsByPlatform: PlayerUserStats['FpsByPlatform'] = {};
+  for (const [k, v] of Object.entries(rawFpsByPlat)) {
+    const pk = normalizePlatformKey(k);
+    if (!pk) continue;
+    const obj = asRecord(v);
+    const wSum = Number(obj.WeightedSum) || 0;
+    const wSec = Number(obj.WeightSeconds) || 0;
+    const avgRaw = Number(obj.AvgFps) || 0;
+    const lastRaw = Number(obj.LastFps) || 0;
+    fpsByPlatform[pk] = {
+      WeightedSum: Math.max(0, Math.round(wSum * 10) / 10),
+      WeightSeconds: Math.max(0, Math.trunc(wSec)),
+      AvgFps:
+        wSec > 0 && wSum > 0
+          ? Math.round((wSum / wSec) * 10) / 10
+          : Math.round(avgRaw * 10) / 10,
+      LastFps: lastRaw > 0 ? Math.round(lastRaw * 10) / 10 : 0,
+    };
+  }
+
+  const platformsUsed = Array.isArray(rec.PlatformsUsed)
+    ? rec.PlatformsUsed.map((p) => normalizePlatformKey(p)).filter(
+        (p): p is AnalyticsPlatformKey => Boolean(p),
+      )
+    : [];
+
+  const fpsSum = Number(rec.FpsWeightedSum) || 0;
+  const fpsWeight = Number(rec.FpsWeightSeconds) || 0;
+  const avgFpsVal =
+    fpsWeight > 0 && fpsSum > 0
+      ? Math.round((fpsSum / fpsWeight) * 10) / 10
+      : Math.max(0, Math.round((Number(rec.AvgFps) || 0) * 10) / 10);
+  const lastFpsVal = Math.max(
+    0,
+    Math.round((Number(rec.LastFps) || 0) * 10) / 10,
+  );
+
   return {
     TotalActions: Math.max(0, toSafeInt(rec.TotalActions, 0)),
     LastActiveAt: asString(rec.LastActiveAt),
@@ -701,7 +935,14 @@ export function normalizePlayerStats(raw: unknown): PlayerUserStats {
     TodayPlaytimeDate: asString(rec.TodayPlaytimeDate),
     LastPlaytimeSessionId: asString(rec.LastPlaytimeSessionId),
     LastPlaytimeHeartbeatAt: asString(rec.LastPlaytimeHeartbeatAt),
-    LastPlatform: asString(rec.LastPlatform),
+    LastPlatform: normalizePlatformKey(rec.LastPlatform) || '',
+    PlatformsUsed: Array.from(new Set(platformsUsed)),
+    PlaytimeByPlatform: playtimeByPlatform,
+    AvgFps: avgFpsVal,
+    LastFps: lastFpsVal,
+    FpsWeightedSum: Math.max(0, Math.round(fpsSum * 10) / 10),
+    FpsWeightSeconds: Math.max(0, Math.trunc(fpsWeight)),
+    FpsByPlatform: fpsByPlatform,
   };
 }
 

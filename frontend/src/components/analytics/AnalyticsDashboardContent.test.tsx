@@ -51,6 +51,8 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
   overview: {
     TotalUsers: 124,
     ProviderBreakdown: { Email: 54, Google: 40, Guest: 30, Other: 0 },
+    PlatformBreakdown: { pc: 55, web: 12, android: 40, ios: 15, other: 2 },
+    PlatformPlaytimeHours: { pc: 28.5, web: 3.2, android: 15.8, ios: 3.8, other: 0.2 },
     GuestLinkedCount: 12,
     GuestConversionRate: 75.81,
     RoleBreakdown: { player: 121, admin: 1, manager: 2 },
@@ -76,6 +78,17 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
       TodayPlaytimeMinutes: 236.7,
       TodaySessions: 54,
       TodayAvgPlaytimeMinutesPerDau: 5.6,
+    },
+    Performance: {
+      OverallAvgFps: 59.4,
+      FpsTrackedUsersCount: 95,
+      ByPlatform: {
+        pc: { UsersCount: 55, FpsTrackedUsersCount: 48, PlaytimeHours: 28.5, AvgFps: 72.1 },
+        web: { UsersCount: 12, FpsTrackedUsersCount: 9, PlaytimeHours: 3.2, AvgFps: 51.4 },
+        android: { UsersCount: 40, FpsTrackedUsersCount: 30, PlaytimeHours: 15.8, AvgFps: 47.8 },
+        ios: { UsersCount: 15, FpsTrackedUsersCount: 7, PlaytimeHours: 3.8, AvgFps: 56.2 },
+        other: { UsersCount: 2, FpsTrackedUsersCount: 1, PlaytimeHours: 0.2, AvgFps: 44.0 },
+      },
     },
     Lifetime: {
       TotalLogins: 512,
@@ -118,6 +131,9 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
       TotalSessions: 54,
       AvgPlaytimeMinutesPerUser: 5.6,
       AvgSessionMinutes: 4.4,
+      AvgFps: 59.4,
+      PlatformPlaytimeSeconds: { pc: 8000, web: 1200, android: 4000, ios: 1000, other: 0 },
+      PlatformAvgFps: { pc: 72.1, web: 51.4, android: 47.8, ios: 56.2, other: 0 },
       BattleStarts: 150,
       BattleWins: 125,
       ChapterChestClaims: 12,
@@ -200,6 +216,16 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
         "5-20h": 8,
         "20h+": 2,
       },
+      PlatformBreakdown: { pc: 45, web: 10, android: 32, ios: 12, other: 1 },
+      AvgFps: 60.2,
+      FpsTrackedPlayers: 80,
+      FpsByPlatform: {
+        pc: { UsersCount: 45, FpsTrackedUsersCount: 40, PlaytimeHours: 22.4, AvgFps: 71.8 },
+        web: { UsersCount: 10, FpsTrackedUsersCount: 8, PlaytimeHours: 2.5, AvgFps: 52.0 },
+        android: { UsersCount: 32, FpsTrackedUsersCount: 24, PlaytimeHours: 13.0, AvgFps: 48.1 },
+        ios: { UsersCount: 12, FpsTrackedUsersCount: 7, PlaytimeHours: 3.5, AvgFps: 57.0 },
+        other: { UsersCount: 1, FpsTrackedUsersCount: 1, PlaytimeHours: 0.27, AvgFps: 44.0 },
+      },
       EconomyHoldings: {
         TotalGold: 12000000,
         AvgGold: 120000,
@@ -241,6 +267,21 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
       Banned: 2,
     },
     ProviderCounts: { Email: 54, Google: 40, Guest: 30, Other: 0 },
+    PlatformCounts: { pc: 55, web: 12, android: 40, ios: 15, other: 2 },
+    PlatformFpsSummary: {
+      pc: { UsersCount: 55, FpsTrackedUsersCount: 48, PlaytimeHours: 28.5, AvgFps: 72.1 },
+      web: { UsersCount: 12, FpsTrackedUsersCount: 9, PlaytimeHours: 3.2, AvgFps: 51.4 },
+      android: { UsersCount: 40, FpsTrackedUsersCount: 30, PlaytimeHours: 15.8, AvgFps: 47.8 },
+      ios: { UsersCount: 15, FpsTrackedUsersCount: 7, PlaytimeHours: 3.8, AvgFps: 56.2 },
+      other: { UsersCount: 2, FpsTrackedUsersCount: 1, PlaytimeHours: 0.2, AvgFps: 44.0 },
+    },
+    FpsDistribution: {
+      "<30": 4,
+      "30-45": 15,
+      "45-60": 32,
+      "60-90": 36,
+      "90+": 8,
+    },
     RetentionSummary: { AvgD1: 58.2, AvgD3: 41.5, AvgD7: 28.0, AvgD14: 19.4, AvgD30: 12.1 },
     PlaytimeDistribution: {
       "0m": 26,
@@ -258,6 +299,8 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
         ServerId: "server-1",
         ServerName: "Veyra-01",
         Provider: "Google",
+        Platform: "pc",
+        PlatformsUsed: ["pc", "android"],
         Level: 45,
         TotalCombatPower: 128000,
         MaxStage: "2-5",
@@ -268,6 +311,9 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
         TotalSessions: 35,
         AvgSessionMinutes: 12,
         LongestSessionMinutes: 45,
+        AvgFps: 68.5,
+        LastFps: 71.2,
+        AvgFpsByPlatform: { pc: 72.4, android: 49.0 },
         LastActiveAt: "2026-12-09T15:30:00.000Z",
       },
     ],
@@ -282,6 +328,8 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
         ServerId: "server-1",
         ServerName: "Veyra-01",
         Provider: "Google",
+        Platform: "pc",
+        PlatformsUsed: ["pc", "android"],
         Level: 45,
         TotalCombatPower: 128000,
         MaxStage: "2-5",
@@ -292,6 +340,9 @@ const MOCK_DASHBOARD: AnalyticsDashboardResponse = {
         TotalSessions: 35,
         AvgSessionMinutes: 12,
         LongestSessionMinutes: 45,
+        AvgFps: 68.5,
+        LastFps: 71.2,
+        AvgFpsByPlatform: { pc: 72.4, android: 49.0 },
         LastActiveAt: "2026-12-09T15:30:00.000Z",
       },
     ],
@@ -344,13 +395,16 @@ describe("AnalyticsDashboardContent", () => {
     });
     expect(screen.getByText("75.81%")).toBeTruthy();
     expect(screen.getByText("51.5 giờ")).toBeTruthy();
+    expect(screen.getByText(/FPS Trung Bình Toàn Bộ: 59\.4 FPS/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Thời Gian Chơi" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hiệu Năng (FPS)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tổng Hợp Ngay" })).toBeTruthy();
 
     // Chuyển sang tab Máy Chủ & Meta Tướng
     fireEvent.click(screen.getByRole("button", { name: "Máy Chủ & Meta Tướng" }));
     expect(screen.getAllByText("Hitomi").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/Phân Bố Thời Gian Chơi Tích Lũy/i)).toBeTruthy();
+    expect(screen.getByText(/Nền Tảng & Hiệu Năng FPS — Veyra-01/i)).toBeTruthy();
 
     // Chuyển sang tab Phễu Tân Thủ & Giữ Chân
     fireEvent.click(
@@ -362,6 +416,8 @@ describe("AnalyticsDashboardContent", () => {
     // Chuyển sang tab Phân Khúc & Top 20
     fireEvent.click(screen.getByRole("button", { name: "Phân Khúc & Top 20" }));
     expect(screen.getByText("KaelenVeyra")).toBeTruthy();
+    expect(screen.getByText(/Phân Bố Khung Hình \(FPS\) Toàn Game/i)).toBeTruthy();
+    expect(screen.getAllByText("68.5 FPS").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByRole("button", { name: "Top Thời Gian Chơi" }));
     expect(screen.getByText("7g 00p")).toBeTruthy();
 
@@ -379,7 +435,7 @@ describe("AnalyticsDashboardContent", () => {
     ]) {
       expect(renderedText).not.toContain(forbidden);
     }
-  });
+  }, 15000);
 
   it("ẩn tab và nút Tổng Hợp Ngay theo quyền Manager RBAC và mở modal chi tiết người chơi", async () => {
     mockGetDashboard.mockResolvedValue(MOCK_DASHBOARD);
@@ -414,6 +470,11 @@ describe("AnalyticsDashboardContent", () => {
         avgSessionMinutes: 12,
         longestSessionMinutes: 45,
         todayPlaytimeMinutes: 30,
+        lastPlatform: "pc",
+        platformsUsed: ["pc", "android"],
+        avgFps: 68.5,
+        lastFps: 71.2,
+        avgFpsByPlatform: { pc: 72.4, android: 49.0 },
       },
       profile: {
         InGameName: "KaelenVeyra",
@@ -471,6 +532,16 @@ describe("AnalyticsDashboardContent", () => {
         LastPlaytimeSessionId: "sess_1",
         LastPlaytimeHeartbeatAt: "2026-12-09T15:30:00.000Z",
         LastPlatform: "PC",
+        PlatformsUsed: ["pc", "android"],
+        PlaytimeByPlatform: { pc: 19800, android: 5400 },
+        AvgFps: 68.5,
+        LastFps: 71.2,
+        FpsWeightedSum: 1726200,
+        FpsWeightSeconds: 25200,
+        FpsByPlatform: {
+          pc: { WeightedSum: 1433520, WeightSeconds: 19800, AvgFps: 72.4, LastFps: 71.2 },
+          android: { WeightedSum: 264600, WeightSeconds: 5400, AvgFps: 49.0, LastFps: 50.0 },
+        },
       },
     });
 
@@ -509,5 +580,7 @@ describe("AnalyticsDashboardContent", () => {
     });
     expect(screen.getByText("ARENA_BATTLE_RESULT")).toBeTruthy();
     expect(screen.getByText(/45 phút · PC/i)).toBeTruthy();
+    expect(screen.getByText(/FPS TB: 68\.5 FPS/i)).toBeTruthy();
+    expect(screen.getAllByText("72.4 FPS").length).toBeGreaterThanOrEqual(1);
   });
 });

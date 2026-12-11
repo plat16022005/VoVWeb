@@ -59,9 +59,35 @@ export interface AnalyticsOperations {
   ServerCount: number;
 }
 
+export type AnalyticsPlatformKey = 'pc' | 'web' | 'android' | 'ios' | 'other';
+
+export type AnalyticsFpsBucketKey = '<30' | '30-45' | '45-60' | '60-90' | '90+';
+
+export interface AnalyticsPlatformPerformanceItem {
+  UsersCount: number;
+  FpsTrackedUsersCount: number;
+  PlaytimeHours: number;
+  AvgFps: number;
+}
+
+export type AnalyticsPlatformCounts = Record<AnalyticsPlatformKey, number>;
+
+export type AnalyticsPlatformPerformanceMap = Record<
+  AnalyticsPlatformKey,
+  AnalyticsPlatformPerformanceItem
+>;
+
+export interface AnalyticsPerformanceOverview {
+  OverallAvgFps: number;
+  FpsTrackedUsersCount: number;
+  ByPlatform: AnalyticsPlatformPerformanceMap;
+}
+
 export interface AnalyticsOverview {
   TotalUsers: number;
   ProviderBreakdown: AnalyticsProviderBreakdown;
+  PlatformBreakdown: AnalyticsPlatformCounts;
+  PlatformPlaytimeHours: AnalyticsPlatformCounts;
   GuestLinkedCount: number;
   GuestConversionRate: number;
   RoleBreakdown: Record<string, number>;
@@ -71,6 +97,7 @@ export interface AnalyticsOverview {
   NewUsers: AnalyticsNewUsers;
   Engagement: AnalyticsEngagement;
   Playtime: AnalyticsPlaytimeOverview;
+  Performance: AnalyticsPerformanceOverview;
   Lifetime: AnalyticsLifetime;
   Operations: AnalyticsOperations;
   LastRebuildAt: string;
@@ -108,6 +135,9 @@ export interface AnalyticsDailyPoint {
   TotalSessions: number;
   AvgPlaytimeMinutesPerUser: number;
   AvgSessionMinutes: number;
+  AvgFps: number;
+  PlatformPlaytimeSeconds: AnalyticsPlatformCounts;
+  PlatformAvgFps: AnalyticsPlatformCounts;
   BattleStarts: number;
   BattleWins: number;
   ChapterChestClaims: number;
@@ -185,6 +215,10 @@ export interface AnalyticsServerSummary {
   AvgPlaytimeMinutesPerPlayer: number;
   AvgSessionMinutes: number;
   PlaytimeDistribution: Record<AnalyticsPlaytimeBucketKey, number>;
+  PlatformBreakdown: AnalyticsPlatformCounts;
+  AvgFps: number;
+  FpsTrackedPlayers: number;
+  FpsByPlatform: AnalyticsPlatformPerformanceMap;
   EconomyHoldings: AnalyticsEconomyHoldings;
   ArenaParticipants: number;
   UpdatedAt: string;
@@ -197,6 +231,8 @@ export interface AnalyticsTopPlayerRow {
   ServerId: string;
   ServerName: string;
   Provider: string;
+  Platform: string;
+  PlatformsUsed: string[];
   Level: number;
   TotalCombatPower: number;
   MaxStage: string;
@@ -207,6 +243,9 @@ export interface AnalyticsTopPlayerRow {
   TotalSessions: number;
   AvgSessionMinutes: number;
   LongestSessionMinutes: number;
+  AvgFps: number;
+  LastFps: number;
+  AvgFpsByPlatform: Record<string, number>;
   LastActiveAt: string;
 }
 
@@ -230,6 +269,9 @@ export interface AnalyticsRetentionSummary {
 export interface AnalyticsUserSegments {
   Lifecycle: AnalyticsLifecycleSegments;
   ProviderCounts: AnalyticsProviderBreakdown;
+  PlatformCounts: AnalyticsPlatformCounts;
+  PlatformFpsSummary: AnalyticsPlatformPerformanceMap;
+  FpsDistribution: Record<AnalyticsFpsBucketKey, number>;
   RetentionSummary: AnalyticsRetentionSummary;
   PlaytimeDistribution: Record<AnalyticsPlaytimeBucketKey, number>;
   TopCombatPower: AnalyticsTopPlayerRow[];
@@ -345,6 +387,21 @@ export interface PlayerUserStats {
   LastPlaytimeSessionId: string;
   LastPlaytimeHeartbeatAt: string;
   LastPlatform: string;
+  PlatformsUsed: string[];
+  PlaytimeByPlatform: Record<string, number>;
+  AvgFps: number;
+  LastFps: number;
+  FpsWeightedSum: number;
+  FpsWeightSeconds: number;
+  FpsByPlatform: Record<
+    string,
+    {
+      WeightedSum: number;
+      WeightSeconds: number;
+      AvgFps: number;
+      LastFps: number;
+    }
+  >;
 }
 
 export interface PlayerAnalyticsDetailResponse {
@@ -378,6 +435,11 @@ export interface PlayerAnalyticsDetailResponse {
     avgSessionMinutes: number;
     longestSessionMinutes: number;
     todayPlaytimeMinutes: number;
+    lastPlatform: string;
+    platformsUsed: string[];
+    avgFps: number;
+    lastFps: number;
+    avgFpsByPlatform: Record<string, number>;
   };
   profile: {
     InGameName: string;

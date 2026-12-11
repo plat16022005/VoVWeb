@@ -4,11 +4,16 @@ import { useMemo, useState } from "react";
 import {
   AnalyticsTopPlayerRow,
   AnalyticsUserSegments,
+  FPS_BUCKET_ORDER,
+  PLATFORM_ORDER,
   PLAYTIME_BUCKET_ORDER,
   formatCompactNumber,
   formatDateTimeVi,
   formatDurationMinutes,
+  formatFps,
+  getFpsBucketMeta,
   getLifecycleMeta,
+  getPlatformLabel,
   getPlaytimeBucketLabel,
 } from "@/services/analytics.service";
 
@@ -56,6 +61,22 @@ export default function AnalyticsSegmentsTopTab({
     if (!userSegments?.PlaytimeDistribution) return 0;
     return PLAYTIME_BUCKET_ORDER.reduce(
       (sum, k) => sum + (userSegments.PlaytimeDistribution[k] || 0),
+      0
+    );
+  }, [userSegments]);
+
+  const totalFpsBucketUsers = useMemo(() => {
+    if (!userSegments?.FpsDistribution) return 0;
+    return FPS_BUCKET_ORDER.reduce(
+      (sum, k) => sum + (userSegments.FpsDistribution[k] || 0),
+      0
+    );
+  }, [userSegments]);
+
+  const totalPlatformSegmentUsers = useMemo(() => {
+    if (!userSegments?.PlatformCounts) return 0;
+    return PLATFORM_ORDER.reduce(
+      (sum, k) => sum + (userSegments.PlatformCounts[k] || 0),
       0
     );
   }, [userSegments]);
@@ -187,6 +208,117 @@ export default function AnalyticsSegmentsTopTab({
         </div>
       </div>
 
+      {/* 1c. Global Platform & FPS Distribution */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-6 rounded-2xl bg-[#090d24]/90 border border-white/10 p-5 sm:p-6 space-y-4 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wider font-[family-name:var(--font-rajdhani)]">
+                Thống Kê Nền Tảng Người Chơi
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Phân bổ người chơi và FPS trung bình theo từng nền tảng sử dụng.
+              </p>
+            </div>
+            <span className="text-xs font-mono text-slate-300">
+              Tổng: {totalPlatformSegmentUsers.toLocaleString("vi-VN")} tài khoản
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {PLATFORM_ORDER.map((pk) => {
+              const count = userSegments?.PlatformCounts?.[pk] ?? 0;
+              const summary = userSegments?.PlatformFpsSummary?.[pk];
+              const avgFps = summary?.AvgFps ?? 0;
+              const playtimeHours = summary?.PlaytimeHours ?? 0;
+              const pct =
+                totalPlatformSegmentUsers > 0
+                  ? Math.round((count / totalPlatformSegmentUsers) * 1000) / 10
+                  : 0;
+              return (
+                <div
+                  key={pk}
+                  className="p-3 rounded-xl bg-[#050716] border border-white/10 space-y-1.5 text-xs font-mono"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-white uppercase">
+                      {getPlatformLabel(pk)}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[#f5c767] font-semibold">
+                        {formatFps(avgFps)}
+                      </span>
+                      <span className="text-[#3fe9d6] font-bold">
+                        {count.toLocaleString("vi-VN")} ({pct}%)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#3fe9d6] to-[#f5c767]"
+                      style={{ width: `${count > 0 ? Math.max(3, pct) : 0}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Giờ chơi nền tảng: {playtimeHours}g</span>
+                    <span>
+                      Có đo FPS:{" "}
+                      {(summary?.FpsTrackedUsersCount ?? 0).toLocaleString("vi-VN")}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="lg:col-span-6 rounded-2xl bg-[#090d24]/90 border border-white/10 p-5 sm:p-6 space-y-4 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wider font-[family-name:var(--font-rajdhani)]">
+                Phân Bố Khung Hình (FPS) Toàn Game
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Phân loại trải nghiệm mượt/giật theo FPS trung bình của từng Chỉ Huy.
+              </p>
+            </div>
+            <span className="text-xs font-mono text-slate-300">
+              Tổng mẫu: {totalFpsBucketUsers.toLocaleString("vi-VN")} người chơi
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {FPS_BUCKET_ORDER.map((bucket) => {
+              const meta = getFpsBucketMeta(bucket);
+              const count = userSegments?.FpsDistribution?.[bucket] ?? 0;
+              const pct =
+                totalFpsBucketUsers > 0
+                  ? Math.round((count / totalFpsBucketUsers) * 1000) / 10
+                  : 0;
+              return (
+                <div key={bucket} className="space-y-1 text-xs font-mono">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`font-semibold ${meta.textClass}`}>
+                      {meta.label}
+                    </span>
+                    <span className="text-slate-200">
+                      <strong>{count.toLocaleString("vi-VN")}</strong>{" "}
+                      <span className="text-slate-400">({pct}%)</span>
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-[#050716] overflow-hidden border border-white/5">
+                    <div
+                      className={`h-full rounded-full ${meta.barColor}`}
+                      style={{ width: `${count > 0 ? Math.max(3, pct) : 0}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       {/* 2. Top 20 Leaderboards */}
       <div className="rounded-2xl bg-[#090d24]/90 border border-white/10 p-5 sm:p-6 space-y-4 shadow-xl">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/10 pb-4">
@@ -258,6 +390,7 @@ export default function AnalyticsSegmentsTopTab({
                   <th className="py-3 px-2.5 text-right">Gacha</th>
                   <th className="py-3 px-2.5 text-right">Hành Động</th>
                   <th className="py-3 px-2.5 text-right">Thời Gian Chơi</th>
+                  <th className="py-3 px-2.5 text-right">Nền Tảng & FPS</th>
                   <th className="py-3 px-2.5">Hoạt Động Cuối</th>
                   {canViewPlayerDetail && (
                     <th className="py-3 px-2.5 text-right">Phân Tích</th>
@@ -305,6 +438,14 @@ export default function AnalyticsSegmentsTopTab({
                       </div>
                       <div className="text-[10px] text-slate-400">
                         {row.TotalSessions} phiên
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                      <div className="text-slate-200 font-semibold">
+                        {getPlatformLabel(row.Platform)}
+                      </div>
+                      <div className="text-[10px] text-[#f5c767]">
+                        {formatFps(row.AvgFps)}
                       </div>
                     </td>
                     <td className="py-2.5 px-2.5 text-slate-400 whitespace-nowrap">

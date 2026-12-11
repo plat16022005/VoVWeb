@@ -14,7 +14,9 @@ import {
   getVietnamDateKey,
   normalizeDailyPoint,
   normalizeOverview,
+  normalizePlatformKey,
   normalizeServerSummary,
+  normalizeUserSegments,
   shiftDateKey,
   toPercent,
 } from './analytics.helpers.js';
@@ -89,6 +91,11 @@ describe('Analytics Module', () => {
       expect(clampDays(undefined)).toBe(30);
       expect(toPercent(42, 115)).toBe(36.52);
       expect(toPercent(10, 0)).toBe(0);
+      expect(normalizePlatformKey('WindowsPlayer')).toBe('pc');
+      expect(normalizePlatformKey('WebGLPlayer')).toBe('web');
+      expect(normalizePlatformKey('Android')).toBe('android');
+      expect(normalizePlatformKey('iOS')).toBe('ios');
+      expect(normalizePlatformKey('Console')).toBe('other');
     });
 
     it('chuẩn hóa Overview, DailyPoint và lọc DailySeries theo server', () => {
@@ -108,18 +115,38 @@ describe('Analytics Module', () => {
           TodaySessions: 54,
           TodayAvgPlaytimeMinutesPerDau: 5.6,
         },
+        PlatformBreakdown: { pc: 45, web: 15, android: 38, ios: 12, other: 2 },
+        PlatformPlaytimeHours: { pc: 28.5, android: 18.2, web: 4.8 },
+        Performance: {
+          OverallAvgFps: 57.4,
+          FpsTrackedUsersCount: 92,
+          ByPlatform: {
+            pc: { UsersCount: 45, FpsTrackedUsersCount: 40, PlaytimeHours: 28.5, AvgFps: 72.5 },
+            android: { UsersCount: 38, FpsTrackedUsersCount: 34, PlaytimeHours: 18.2, AvgFps: 49.2 },
+          },
+        },
         Lifetime: { TotalGachaRolls: 1650, GoldEarned: 48500000 },
       });
       expect(overview?.TotalUsers).toBe(124);
       expect(overview?.Engagement.DAU).toBe(42);
       expect(overview?.Playtime.TotalPlaytimeHours).toBe(51.5);
       expect(overview?.Playtime.TodaySessions).toBe(54);
+      expect(overview?.PlatformBreakdown.pc).toBe(45);
+      expect(overview?.Performance.OverallAvgFps).toBe(57.4);
+      expect(overview?.Performance.ByPlatform.pc.AvgFps).toBe(72.5);
       expect(overview?.Lifetime.TotalGachaRolls).toBe(1650);
 
       const d1 = normalizeDailyPoint('2026-12-09', {
         ActiveUsersCount: 40,
         TotalPlaytimeSeconds: 24000,
         TotalSessions: 80,
+        FpsWeightedSum: 59400,
+        FpsWeightSeconds: 1000,
+        PlatformPlaytimeSeconds: { pc: 12000, android: 12000 },
+        PlatformFps: {
+          pc: { WeightedSum: 36000, WeightSeconds: 500 },
+          android: { WeightedSum: 23400, WeightSeconds: 500 },
+        },
         BattleWins: 120,
         ByServer: {
           'server-1': {
@@ -137,6 +164,10 @@ describe('Analytics Module', () => {
       expect(d1.TotalPlaytimeMinutes).toBe(400);
       expect(d1.AvgPlaytimeMinutesPerUser).toBe(10);
       expect(d1.AvgSessionMinutes).toBe(5);
+      expect(d1.AvgFps).toBe(59.4);
+      expect(d1.PlatformAvgFps.pc).toBe(72);
+      expect(d1.PlatformAvgFps.android).toBe(46.8);
+      expect(d1.PlatformPlaytimeSeconds.pc).toBe(12000);
 
       const filtered = filterDailySeriesByServer([d1], 'server-1');
       expect(filtered[0].ActiveUsersCount).toBe(25);
@@ -164,11 +195,29 @@ describe('Analytics Module', () => {
           PlayersCount: 10,
           HeroOwnership: { hero_hitomi: 10, hero_yuki: 4 },
           HeroFormationPickRate: { hero_hitomi: 8 },
+          PlatformBreakdown: { pc: 6, android: 4 },
+          AvgFps: 61.2,
+          FpsTrackedPlayers: 8,
+          FpsByPlatform: {
+            pc: { UsersCount: 6, FpsTrackedUsersCount: 5, PlaytimeHours: 12.5, AvgFps: 68.4 },
+          },
         },
         'Veyra 01',
         heroMap,
       );
       expect(srv.ServerName).toBe('Veyra 01');
+      expect(srv.AvgFps).toBe(61.2);
+      expect(srv.FpsByPlatform.pc.AvgFps).toBe(68.4);
+
+      const segments = normalizeUserSegments(
+        {
+          PlatformCounts: { pc: 50, web: 10, android: 35, ios: 5, other: 0 },
+          FpsDistribution: { '<30': 4, '30-45': 12, '45-60': 25, '60-90': 40, '90+': 9 },
+        },
+        new Map([['server-1', 'Veyra 01']]),
+      );
+      expect(segments?.PlatformCounts.pc).toBe(50);
+      expect(segments?.FpsDistribution['60-90']).toBe(40);
       expect(srv.HeroOwnershipList[0]).toEqual({
         heroId: 'hero_hitomi',
         heroName: 'Hitomi',
@@ -424,6 +473,16 @@ describe('Analytics Module', () => {
         TodayPlaytimeSeconds: 900,
         TodayPlaytimeDate: getVietnamDateKey(Date.now()),
         LastPlatform: 'Android',
+        PlatformsUsed: ['android', 'pc'],
+        PlaytimeByPlatform: { android: 3600, pc: 1800 },
+        AvgFps: 56.8,
+        LastFps: 59.5,
+        FpsWeightedSum: 272640,
+        FpsWeightSeconds: 4800,
+        FpsByPlatform: {
+          android: { WeightedSum: 144000, WeightSeconds: 3000, AvgFps: 48.0, LastFps: 52.0 },
+          pc: { WeightedSum: 128640, WeightSeconds: 1800, AvgFps: 71.5, LastFps: 72.0 },
+        },
         LastActiveAt: new Date().toISOString(),
       });
       store.set('server-1|Users/player-1/UserData/Heroes', {
@@ -451,7 +510,12 @@ describe('Analytics Module', () => {
       expect(detail.analyticsMeta.avgSessionMinutes).toBe(15);
       expect(detail.analyticsMeta.longestSessionMinutes).toBe(30);
       expect(detail.analyticsMeta.todayPlaytimeMinutes).toBe(15);
-      expect(detail.stats.LastPlatform).toBe('Android');
+      expect(detail.analyticsMeta.lastPlatform).toBe('android');
+      expect(detail.analyticsMeta.platformsUsed).toEqual(['android', 'pc']);
+      expect(detail.analyticsMeta.avgFps).toBe(56.8);
+      expect(detail.analyticsMeta.lastFps).toBe(59.5);
+      expect(detail.analyticsMeta.avgFpsByPlatform.pc).toBe(71.5);
+      expect(detail.stats.LastPlatform).toBe('android');
       expect(detail.stats.TotalActions).toBe(42);
       expect(detail.stats.TotalGachaRolls).toBe(30);
       expect(detail.stats.TotalGoldEarned).toBe(500000);

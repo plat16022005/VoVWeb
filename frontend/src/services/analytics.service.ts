@@ -66,9 +66,35 @@ export interface AnalyticsOperations {
   ServerCount: number;
 }
 
+export type AnalyticsPlatformKey = "pc" | "web" | "android" | "ios" | "other";
+
+export type AnalyticsFpsBucketKey = "<30" | "30-45" | "45-60" | "60-90" | "90+";
+
+export interface AnalyticsPlatformPerformanceItem {
+  UsersCount: number;
+  FpsTrackedUsersCount: number;
+  PlaytimeHours: number;
+  AvgFps: number;
+}
+
+export type AnalyticsPlatformCounts = Record<AnalyticsPlatformKey, number>;
+
+export type AnalyticsPlatformPerformanceMap = Record<
+  AnalyticsPlatformKey,
+  AnalyticsPlatformPerformanceItem
+>;
+
+export interface AnalyticsPerformanceOverview {
+  OverallAvgFps: number;
+  FpsTrackedUsersCount: number;
+  ByPlatform: AnalyticsPlatformPerformanceMap;
+}
+
 export interface AnalyticsOverview {
   TotalUsers: number;
   ProviderBreakdown: AnalyticsProviderBreakdown;
+  PlatformBreakdown: AnalyticsPlatformCounts;
+  PlatformPlaytimeHours: AnalyticsPlatformCounts;
   GuestLinkedCount: number;
   GuestConversionRate: number;
   RoleBreakdown: Record<string, number>;
@@ -78,6 +104,7 @@ export interface AnalyticsOverview {
   NewUsers: AnalyticsNewUsers;
   Engagement: AnalyticsEngagement;
   Playtime: AnalyticsPlaytimeOverview;
+  Performance: AnalyticsPerformanceOverview;
   Lifetime: AnalyticsLifetime;
   Operations: AnalyticsOperations;
   LastRebuildAt: string;
@@ -115,6 +142,9 @@ export interface AnalyticsDailyPoint {
   TotalSessions: number;
   AvgPlaytimeMinutesPerUser: number;
   AvgSessionMinutes: number;
+  AvgFps: number;
+  PlatformPlaytimeSeconds: AnalyticsPlatformCounts;
+  PlatformAvgFps: AnalyticsPlatformCounts;
   BattleStarts: number;
   BattleWins: number;
   ChapterChestClaims: number;
@@ -192,6 +222,10 @@ export interface AnalyticsServerSummary {
   AvgPlaytimeMinutesPerPlayer: number;
   AvgSessionMinutes: number;
   PlaytimeDistribution: Record<AnalyticsPlaytimeBucketKey, number>;
+  PlatformBreakdown: AnalyticsPlatformCounts;
+  AvgFps: number;
+  FpsTrackedPlayers: number;
+  FpsByPlatform: AnalyticsPlatformPerformanceMap;
   EconomyHoldings: AnalyticsEconomyHoldings;
   ArenaParticipants: number;
   UpdatedAt: string;
@@ -204,6 +238,8 @@ export interface AnalyticsTopPlayerRow {
   ServerId: string;
   ServerName: string;
   Provider: string;
+  Platform: string;
+  PlatformsUsed: string[];
   Level: number;
   TotalCombatPower: number;
   MaxStage: string;
@@ -214,6 +250,9 @@ export interface AnalyticsTopPlayerRow {
   TotalSessions: number;
   AvgSessionMinutes: number;
   LongestSessionMinutes: number;
+  AvgFps: number;
+  LastFps: number;
+  AvgFpsByPlatform: Record<string, number>;
   LastActiveAt: string;
 }
 
@@ -237,6 +276,9 @@ export interface AnalyticsRetentionSummary {
 export interface AnalyticsUserSegments {
   Lifecycle: AnalyticsLifecycleSegments;
   ProviderCounts: AnalyticsProviderBreakdown;
+  PlatformCounts: AnalyticsPlatformCounts;
+  PlatformFpsSummary: AnalyticsPlatformPerformanceMap;
+  FpsDistribution: Record<AnalyticsFpsBucketKey, number>;
   RetentionSummary: AnalyticsRetentionSummary;
   PlaytimeDistribution: Record<AnalyticsPlaytimeBucketKey, number>;
   TopCombatPower: AnalyticsTopPlayerRow[];
@@ -352,6 +394,21 @@ export interface PlayerUserStats {
   LastPlaytimeSessionId: string;
   LastPlaytimeHeartbeatAt: string;
   LastPlatform: string;
+  PlatformsUsed: string[];
+  PlaytimeByPlatform: Record<string, number>;
+  AvgFps: number;
+  LastFps: number;
+  FpsWeightedSum: number;
+  FpsWeightSeconds: number;
+  FpsByPlatform: Record<
+    string,
+    {
+      WeightedSum: number;
+      WeightSeconds: number;
+      AvgFps: number;
+      LastFps: number;
+    }
+  >;
 }
 
 export interface PlayerAnalyticsDetailResponse {
@@ -385,6 +442,11 @@ export interface PlayerAnalyticsDetailResponse {
     avgSessionMinutes: number;
     longestSessionMinutes: number;
     todayPlaytimeMinutes: number;
+    lastPlatform: string;
+    platformsUsed: string[];
+    avgFps: number;
+    lastFps: number;
+    avgFpsByPlatform: Record<string, number>;
   };
   profile: {
     InGameName: string;
@@ -580,6 +642,86 @@ export function getPlaytimeBucketLabel(
   bucket: AnalyticsPlaytimeBucketKey
 ): string {
   return PLAYTIME_BUCKET_LABELS[bucket] || bucket;
+}
+
+export const PLATFORM_ORDER: readonly AnalyticsPlatformKey[] = [
+  "pc",
+  "web",
+  "android",
+  "ios",
+  "other",
+];
+
+const PLATFORM_LABELS: Record<AnalyticsPlatformKey, string> = {
+  pc: "PC",
+  web: "Web",
+  android: "Android",
+  ios: "iOS",
+  other: "Khác",
+};
+
+export function getPlatformLabel(platform: string | null | undefined): string {
+  const key = String(platform || "")
+    .trim()
+    .toLowerCase() as AnalyticsPlatformKey;
+  if (!key) return "Chưa rõ";
+  return PLATFORM_LABELS[key] || key.toUpperCase();
+}
+
+export const FPS_BUCKET_ORDER: readonly AnalyticsFpsBucketKey[] = [
+  "<30",
+  "30-45",
+  "45-60",
+  "60-90",
+  "90+",
+];
+
+const FPS_BUCKET_META: Record<
+  AnalyticsFpsBucketKey,
+  { label: string; barColor: string; textClass: string }
+> = {
+  "<30": {
+    label: "Dưới 30 FPS (Giật lag)",
+    barColor: "bg-rose-400",
+    textClass: "text-rose-300",
+  },
+  "30-45": {
+    label: "30 – 45 FPS (Trung bình thấp)",
+    barColor: "bg-amber-400",
+    textClass: "text-amber-300",
+  },
+  "45-60": {
+    label: "45 – 60 FPS (Khá mượt)",
+    barColor: "bg-sky-400",
+    textClass: "text-sky-300",
+  },
+  "60-90": {
+    label: "60 – 90 FPS (Mượt chuẩn)",
+    barColor: "bg-emerald-400",
+    textClass: "text-emerald-300",
+  },
+  "90+": {
+    label: "90+ FPS (Siêu mượt)",
+    barColor: "bg-[#3fe9d6]",
+    textClass: "text-[#3fe9d6]",
+  },
+};
+
+export function getFpsBucketMeta(bucket: AnalyticsFpsBucketKey) {
+  return (
+    FPS_BUCKET_META[bucket] || {
+      label: bucket,
+      barColor: "bg-slate-400",
+      textClass: "text-slate-300",
+    }
+  );
+}
+
+export function formatFps(fps: number | null | undefined): string {
+  const val = Number(fps);
+  if (!Number.isFinite(val) || val <= 0) return "Chưa có dữ liệu";
+  const rounded = Math.round(val * 10) / 10;
+  return `${rounded} FPS`;
 }
 
 export interface LifecycleMeta {
@@ -793,6 +935,7 @@ export function buildDailyAnalyticsCsv(
     "Số phiên chơi",
     "TB phút/DAU",
     "TB phút/phiên",
+    "FPS trung bình",
     "Tổng sự kiện",
     "Bắt đầu trận PVE",
     "Thắng trận PVE",
@@ -819,6 +962,7 @@ export function buildDailyAnalyticsCsv(
     d.TotalSessions,
     d.AvgPlaytimeMinutesPerUser,
     d.AvgSessionMinutes,
+    d.AvgFps,
     d.TotalEvents,
     d.BattleStarts,
     d.BattleWins,

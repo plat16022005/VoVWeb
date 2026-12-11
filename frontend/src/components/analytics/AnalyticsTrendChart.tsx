@@ -6,7 +6,12 @@ import {
   formatCompactNumber,
 } from "@/services/analytics.service";
 
-export type ChartMode = "growth" | "playtime" | "gameplay" | "economy";
+export type ChartMode =
+  | "growth"
+  | "playtime"
+  | "performance"
+  | "gameplay"
+  | "economy";
 
 interface SeriesConfig {
   key: string;
@@ -66,6 +71,38 @@ const CHART_SERIES_BY_MODE: Record<ChartMode, SeriesConfig[]> = {
       label: "Số Phiên Chơi",
       color: "#34d399",
       getValue: (d) => d.TotalSessions,
+    },
+  ],
+  performance: [
+    {
+      key: "overallFps",
+      label: "FPS Trung Bình Toàn Game",
+      color: "#3fe9d6",
+      getValue: (d) => d.AvgFps ?? 0,
+    },
+    {
+      key: "pcFps",
+      label: "FPS PC",
+      color: "#f5c767",
+      getValue: (d) => d.PlatformAvgFps?.pc ?? 0,
+    },
+    {
+      key: "androidFps",
+      label: "FPS Android",
+      color: "#34d399",
+      getValue: (d) => d.PlatformAvgFps?.android ?? 0,
+    },
+    {
+      key: "webFps",
+      label: "FPS Web",
+      color: "#c084fc",
+      getValue: (d) => d.PlatformAvgFps?.web ?? 0,
+    },
+    {
+      key: "iosFps",
+      label: "FPS iOS",
+      color: "#38bdf8",
+      getValue: (d) => d.PlatformAvgFps?.ios ?? 0,
     },
   ],
   gameplay: [
@@ -234,6 +271,7 @@ export default function AnalyticsTrendChart({
             [
               { key: "growth", label: "Hoạt Động & Tăng Trưởng" },
               { key: "playtime", label: "Thời Gian Chơi" },
+              { key: "performance", label: "Hiệu Năng (FPS)" },
               { key: "gameplay", label: "Gameplay & Chiến Đấu" },
               { key: "economy", label: "Lưu Thông Kinh Tế" },
             ] as const
@@ -430,7 +468,9 @@ export default function AnalyticsTrendChart({
                       />
                       <span className="text-slate-400">{s.label}:</span>
                       <span className="text-white font-bold">
-                        {formatCompactNumber(s.getValue(hoveredPoint))}
+                        {mode === "performance"
+                          ? `${Math.round(s.getValue(hoveredPoint) * 10) / 10} FPS`
+                          : formatCompactNumber(s.getValue(hoveredPoint))}
                       </span>
                     </span>
                   ))}

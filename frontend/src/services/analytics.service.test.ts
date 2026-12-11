@@ -5,9 +5,12 @@ import {
   findBiggestFunnelDropoff,
   formatCompactNumber,
   formatDurationMinutes,
+  formatFps,
   formatPercent,
   getEquipmentRarityLabel,
+  getFpsBucketMeta,
   getLifecycleMeta,
+  getPlatformLabel,
   getPlaytimeBucketLabel,
   getRetentionCellClass,
   getTutorialStepLabel,
@@ -55,6 +58,13 @@ describe("analytics.service", () => {
     expect(formatDurationMinutes(125)).toBe("2g 05p");
     expect(formatDurationMinutes(3090)).toBe("51.5 giờ");
     expect(getPlaytimeBucketLabel("1-5h")).toBe("1 – 5 giờ");
+
+    expect(getPlatformLabel("pc")).toBe("PC");
+    expect(getPlatformLabel("android")).toBe("Android");
+    expect(getPlatformLabel("")).toBe("Chưa rõ");
+    expect(formatFps(59.44)).toBe("59.4 FPS");
+    expect(formatFps(0)).toBe("Chưa có dữ liệu");
+    expect(getFpsBucketMeta("60-90").label).toContain("60 – 90 FPS");
   });
 
   it("tìm đúng bước rớt tỷ lệ lớn nhất trên phễu và tạo CSV có BOM UTF-8", () => {
@@ -102,6 +112,9 @@ describe("analytics.service", () => {
         TotalSessions: 30,
         AvgPlaytimeMinutesPerUser: 7.1,
         AvgSessionMinutes: 10,
+        AvgFps: 58.6,
+        PlatformPlaytimeSeconds: { pc: 10000, web: 2000, android: 6000, ios: 0, other: 0 },
+        PlatformAvgFps: { pc: 65.2, web: 52.0, android: 48.5, ios: 0, other: 0 },
         BattleStarts: 120,
         BattleWins: 95,
         ChapterChestClaims: 10,
@@ -128,6 +141,8 @@ describe("analytics.service", () => {
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv).toContain("2026-12-09");
     expect(csv).toContain("Tổng thời gian chơi (phút)");
+    expect(csv).toContain("FPS trung bình");
+    expect(csv).toContain('"58.6"');
     expect(csv).toContain('"300"');
     expect(csv).toContain('"42"');
     expect(csv).toContain('"500000"');
