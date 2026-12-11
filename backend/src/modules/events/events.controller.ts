@@ -12,6 +12,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { EventsService } from './events.service.js';
 
@@ -82,6 +83,13 @@ export class EventsController {
   }
 
   @Post(':eventId/missions/:missionId/claim')
+  @RateLimit({
+    name: 'events-mission-claim',
+    limit: 15,
+    windowSeconds: 60,
+    keyBy: 'user-or-ip',
+    message: 'Nhận thưởng nhiệm vụ quá nhanh. Vui lòng chờ giây lát.',
+  })
   async claimMissionReward(
     @Param('eventId') eventId: string,
     @Param('missionId') missionId: string,
@@ -95,6 +103,13 @@ export class EventsController {
   }
 
   @Post(':eventId/referral/redeem')
+  @RateLimit({
+    name: 'events-referral-redeem',
+    limit: 5,
+    windowSeconds: 600,
+    keyBy: 'user-or-ip',
+    message: 'Bạn nhập mã mời quá nhiều lần. Vui lòng thử lại sau ít phút.',
+  })
   async redeemInviteCode(
     @Param('eventId') eventId: string,
     @Headers('authorization') authHeader: string | undefined,
@@ -108,6 +123,13 @@ export class EventsController {
   }
 
   @Post(':eventId/spin')
+  @RateLimit({
+    name: 'events-spin',
+    limit: 20,
+    windowSeconds: 60,
+    keyBy: 'user-or-ip',
+    message: 'Bạn quay sự kiện quá nhanh. Vui lòng thao tác chậm lại.',
+  })
   async recordSpinAndSaveReward(
     @Param('eventId') eventId: string,
     @Headers('authorization') authHeader: string | undefined,
@@ -129,6 +151,13 @@ export class EventsController {
   }
 
   @Post(':eventId/inventory/claim')
+  @RateLimit({
+    name: 'events-inventory-claim',
+    limit: 10,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message: 'Gửi quà về hòm thư quá nhanh. Vui lòng chờ ít phút.',
+  })
   async claimInventoryToMail(
     @Param('eventId') eventId: string,
     @Headers('authorization') authHeader: string | undefined,
@@ -206,6 +235,13 @@ export class EventsController {
   }
 
   @Post(':eventId/upload-package')
+  @RateLimit({
+    name: 'events-upload-package',
+    limit: 5,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message: 'Tải lên gói sự kiện quá liên tục. Vui lòng thử lại sau ít phút.',
+  })
   async uploadZipAndMergePackage(
     @Headers('authorization') authHeader: string | undefined,
     @Param('eventId') eventId: string,
@@ -255,6 +291,13 @@ export class EventsController {
   }
 
   @Post('media/presign')
+  @RateLimit({
+    name: 'events-media-presign',
+    limit: 20,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message: 'Yêu cầu ký liên kết tải ảnh quá nhanh. Vui lòng chờ giây lát.',
+  })
   async createMediaPresign(
     @Headers('authorization') authHeader: string | undefined,
     @Body() body: Record<string, unknown>,

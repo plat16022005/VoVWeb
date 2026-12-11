@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { applyRouteRateLimit } from "@/lib/serverRateLimit";
 
 interface FacebookComment {
   id: string;
@@ -42,6 +43,16 @@ async function resolvePageAccessToken(pageId: string, inputToken: string): Promi
 }
 
 export async function GET(req: NextRequest) {
+  const rateCheck = applyRouteRateLimit(req, {
+    name: "facebook-get",
+    limit: 30,
+    windowSeconds: 60,
+    message: "Bạn tải dữ liệu Fanpage quá liên tục. Vui lòng chờ giây lát.",
+  });
+  if (!rateCheck.allowed && rateCheck.response) {
+    return rateCheck.response;
+  }
+
   const { searchParams } = new URL(req.url);
   const action = searchParams.get("action");
   const facebookPostId = searchParams.get("facebookPostId");
@@ -284,6 +295,16 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rateCheck = applyRouteRateLimit(req, {
+    name: "facebook-post",
+    limit: 10,
+    windowSeconds: 300,
+    message: "Thao tác Fanpage quá nhanh. Vui lòng chờ ít phút rồi thử lại.",
+  });
+  if (!rateCheck.allowed && rateCheck.response) {
+    return rateCheck.response;
+  }
+
   try {
     const { searchParams } = new URL(req.url);
     const action = searchParams.get("action");

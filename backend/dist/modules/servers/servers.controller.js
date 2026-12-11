@@ -11,6 +11,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 import { Controller, Get, Post, Body, Param, Query, Headers, } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { ServersService } from './servers.service.js';
 import { CreateServerDto } from './dto/create-server.dto.js';
 let ServersController = class ServersController {
@@ -34,6 +35,12 @@ let ServersController = class ServersController {
 };
 __decorate([
     Get(),
+    RateLimit({
+        name: 'servers-list',
+        limit: 30,
+        windowSeconds: 60,
+        keyBy: 'ip',
+    }),
     __param(0, Query('refresh')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),
@@ -41,12 +48,25 @@ __decorate([
 ], ServersController.prototype, "getAllServers", null);
 __decorate([
     Get('global-maintenance'),
+    RateLimit({
+        name: 'servers-maintenance',
+        limit: 30,
+        windowSeconds: 60,
+        keyBy: 'ip',
+    }),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", Promise)
 ], ServersController.prototype, "getGlobalMaintenance", null);
 __decorate([
     Post('create'),
+    RateLimit({
+        name: 'servers-create',
+        limit: 3,
+        windowSeconds: 600,
+        keyBy: 'user-or-ip',
+        message: 'Thao tác tạo cụm máy chủ quá nhanh. Vui lòng thử lại sau ít phút.',
+    }),
     __param(0, Body()),
     __param(1, Headers('authorization')),
     __metadata("design:type", Function),
@@ -55,6 +75,13 @@ __decorate([
 ], ServersController.prototype, "createServer", null);
 __decorate([
     Post(':id/rules'),
+    RateLimit({
+        name: 'servers-apply-rules',
+        limit: 3,
+        windowSeconds: 600,
+        keyBy: 'user-or-ip',
+        message: 'Áp dụng quy tắc máy chủ quá liên tục. Vui lòng chờ ít phút.',
+    }),
     __param(0, Param('id')),
     __param(1, Headers('authorization')),
     __metadata("design:type", Function),

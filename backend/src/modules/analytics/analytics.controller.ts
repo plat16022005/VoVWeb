@@ -7,6 +7,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { AnalyticsService } from './analytics.service.js';
 
@@ -56,6 +57,14 @@ export class AnalyticsController {
   }
 
   @Post('rebuild')
+  @RateLimit({
+    name: 'analytics-rebuild',
+    limit: 2,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message:
+      'Tác vụ tổng hợp thống kê đang trong thời gian chờ. Vui lòng thử lại sau ít phút.',
+  })
   async rebuildAnalytics(
     @Headers('authorization') authHeader: string | undefined,
     @Body() body?: { serverId?: string },

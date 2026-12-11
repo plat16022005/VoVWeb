@@ -9,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { MailService } from './mail.service.js';
 import { SystemMailStatus } from './mail.types.js';
@@ -92,6 +93,13 @@ export class MailController {
   }
 
   @Post()
+  @RateLimit({
+    name: 'mail-send',
+    limit: 10,
+    windowSeconds: 60,
+    keyBy: 'user-or-ip',
+    message: 'Gửi thư hệ thống quá nhanh. Vui lòng chờ giây lát.',
+  })
   async sendMail(
     @Headers('authorization') authHeader: string | undefined,
     @Body() body: Record<string, unknown>,

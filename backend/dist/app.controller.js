@@ -9,6 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 import { Controller, Get } from '@nestjs/common';
 import { AppService } from './app.service.js';
+import { SkipRateLimit } from './common/rate-limit/rate-limit.decorator.js';
 let AppController = class AppController {
     appService;
     constructor(appService) {
@@ -28,12 +29,14 @@ let AppController = class AppController {
 };
 __decorate([
     Get(),
+    SkipRateLimit(),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", void 0)
 ], AppController.prototype, "getStatus", null);
 __decorate([
     Get('health'),
+    SkipRateLimit(),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", void 0)

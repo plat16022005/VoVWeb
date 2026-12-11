@@ -10,6 +10,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { GiftcodesService } from './giftcodes.service.js';
 
@@ -28,6 +29,12 @@ export class GiftcodesController {
   ) {}
 
   @Get('public')
+  @RateLimit({
+    name: 'giftcodes-public',
+    limit: 30,
+    windowSeconds: 60,
+    keyBy: 'ip',
+  })
   async getPublicGiftcodes() {
     return this.giftcodesService.getPublicGiftcodes();
   }
@@ -65,6 +72,13 @@ export class GiftcodesController {
   }
 
   @Post('batch')
+  @RateLimit({
+    name: 'giftcodes-batch',
+    limit: 5,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message: 'Tạo lô Giftcode quá liên tục. Vui lòng chờ ít phút.',
+  })
   async createBatchGiftcodes(
     @Headers('authorization') authHeader: string | undefined,
     @Body() body: Record<string, unknown>,

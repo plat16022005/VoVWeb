@@ -11,6 +11,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 import { Controller, Get, Post, Delete, Param, Body } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { PlayersService } from './players.service.js';
 import { CreatePlayerDto } from './dto/create-player.dto.js';
 let PlayersController = class PlayersController {
@@ -46,6 +47,13 @@ __decorate([
 ], PlayersController.prototype, "findOne", null);
 __decorate([
     Post(),
+    RateLimit({
+        name: 'players-create',
+        limit: 5,
+        windowSeconds: 600,
+        keyBy: 'ip',
+        message: 'Tạo hồ sơ người chơi quá nhanh. Vui lòng thử lại sau ít phút.',
+    }),
     __param(0, Body()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [CreatePlayerDto]),
@@ -53,6 +61,13 @@ __decorate([
 ], PlayersController.prototype, "create", null);
 __decorate([
     Delete(':id'),
+    RateLimit({
+        name: 'players-delete',
+        limit: 5,
+        windowSeconds: 600,
+        keyBy: 'ip',
+        message: 'Thao tác xóa quá nhanh. Vui lòng thử lại sau.',
+    }),
     __param(0, Param('id')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),

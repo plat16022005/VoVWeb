@@ -9,6 +9,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { ItemsService } from './items.service.js';
 
@@ -50,6 +51,13 @@ export class ItemsController {
   }
 
   @Post('seed-samples')
+  @RateLimit({
+    name: 'items-seed-samples',
+    limit: 3,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message: 'Đồng bộ vật phẩm mẫu quá liên tục. Vui lòng chờ ít phút.',
+  })
   async seedUnitySampleItems(@Headers('authorization') authHeader?: string) {
     const operator = await this.firebase.authorizeOperator(authHeader, {
       permissionGroupId: 'game_data',
@@ -60,6 +68,13 @@ export class ItemsController {
   }
 
   @Post('media/presign')
+  @RateLimit({
+    name: 'items-media-presign',
+    limit: 20,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message: 'Yêu cầu ký liên kết tải ảnh quá nhanh. Vui lòng chờ giây lát.',
+  })
   async createMediaPresign(
     @Headers('authorization') authHeader: string | undefined,
     @Body() body: Record<string, unknown>,

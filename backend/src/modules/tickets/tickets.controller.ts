@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import {
   TICKET_PROCESS_PERMISSION,
@@ -48,6 +49,14 @@ export class TicketsController {
   // ---------- Người chơi ----------
 
   @Post()
+  @RateLimit({
+    name: 'tickets-create',
+    limit: 3,
+    windowSeconds: 600,
+    keyBy: 'user-or-ip',
+    message:
+      'Bạn đã gửi quá nhiều phiếu hỗ trợ trong thời gian ngắn. Vui lòng chờ trước khi gửi tiếp.',
+  })
   async createTicket(
     @Headers('authorization') authHeader: string | undefined,
     @Body() body: Record<string, unknown>,
@@ -69,6 +78,13 @@ export class TicketsController {
   }
 
   @Post('mine/attachments/presign')
+  @RateLimit({
+    name: 'tickets-presign',
+    limit: 10,
+    windowSeconds: 600,
+    keyBy: 'user-or-ip',
+    message: 'Bạn tải lên tệp đính kèm quá nhanh. Vui lòng thử lại sau ít phút.',
+  })
   async createAttachmentPresign(
     @Headers('authorization') authHeader: string | undefined,
     @Body() body: Record<string, unknown>,
@@ -87,6 +103,13 @@ export class TicketsController {
   }
 
   @Post('mine/:ticketId/replies')
+  @RateLimit({
+    name: 'tickets-reply',
+    limit: 10,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message: 'Bạn phản hồi phiếu quá liên tục. Vui lòng chờ giây lát.',
+  })
   async replyMyTicket(
     @Headers('authorization') authHeader: string | undefined,
     @Param('ticketId') ticketId: string,
