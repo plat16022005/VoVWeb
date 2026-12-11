@@ -580,6 +580,7 @@ class EventsServiceClient {
     publicUrl: string;
     key: string;
     contentType: string;
+    contentEncoding?: "br" | "gzip";
   }> {
     return this.request("/media/presign", {
       method: "POST",
@@ -637,6 +638,9 @@ class EventsServiceClient {
           method: "PUT",
           headers: {
             "Content-Type": presign.contentType,
+            ...(presign.contentEncoding
+              ? { "Content-Encoding": presign.contentEncoding }
+              : {}),
           },
           body: blob,
         });
@@ -644,20 +648,9 @@ class EventsServiceClient {
         if (!putRes.ok) {
           throw new Error(`HTTP ${putRes.status}`);
         }
-      } catch {
-        // Fallback: Giải nén & đẩy lên lưu trữ trực tiếp qua máy chủ Backend (tránh lỗi CORS trình duyệt)
-        onStatus?.(
-          "Đang chuyển luồng giải nén & đồng bộ trực tiếp qua máy chủ...",
-          60
-        );
-        const updatedEvent = await this.uploadZipViaBackend(eventId, zipFile);
-        if (!updatedEvent.UnityBuild) {
-          throw new Error(
-            "Không thể đồng bộ gói bản build Unity lên đám mây lưu trữ."
-          );
-        }
-        onStatus?.("Đã giải nén và đồng bộ bản build Unity hoàn tất!", 95);
-        return updatedEvent.UnityBuild;
+      } catch (uploadError) {
+        const reason = uploadError instanceof Error ? ` ${uploadError.message}` : "";
+        throw new Error(`Không thể tải trực tiếp lên R2.${reason} Kiểm tra cấu hình CORS của bucket rồi thử lại.`);
       }
 
       uploaded[role] = {

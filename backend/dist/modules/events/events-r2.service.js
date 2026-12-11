@@ -149,6 +149,12 @@ let EventsR2Service = EventsR2Service_1 = class EventsR2Service {
             else
                 contentType = 'application/octet-stream';
         }
+        const lowerFileName = rawFileName.toLowerCase();
+        const contentEncoding = lowerFileName.endsWith('.br')
+            ? 'br'
+            : lowerFileName.endsWith('.gz')
+                ? 'gzip'
+                : undefined;
         const config = this.getRequiredConfig();
         const ts = Date.now();
         const key = role === 'html'
@@ -160,24 +166,29 @@ let EventsR2Service = EventsR2Service_1 = class EventsR2Service {
         const region = 'auto';
         const service = 's3';
         const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+        const signedHeaders = contentEncoding
+            ? 'content-encoding;content-type;host'
+            : 'content-type;host';
         const queryEntries = [
             ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
             ['X-Amz-Credential', `${config.accessKeyId}/${credentialScope}`],
             ['X-Amz-Date', amzDate],
             ['X-Amz-Expires', String(PRESIGN_EXPIRES_SECONDS)],
-            ['X-Amz-SignedHeaders', 'content-type;host'],
+            ['X-Amz-SignedHeaders', signedHeaders],
         ];
         queryEntries.sort(([a], [b]) => a.localeCompare(b));
         const canonicalQueryString = queryEntries
             .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
             .join('&');
-        const canonicalHeaders = `content-type:${contentType}\n` + `host:${host}\n`;
+        const canonicalHeaders = (contentEncoding ? `content-encoding:${contentEncoding}\n` : '') +
+            `content-type:${contentType}\n` +
+            `host:${host}\n`;
         const canonicalRequest = [
             'PUT',
             canonicalUri,
             canonicalQueryString,
             canonicalHeaders,
-            'content-type;host',
+            signedHeaders,
             'UNSIGNED-PAYLOAD',
         ].join('\n');
         const stringToSign = [
@@ -197,6 +208,7 @@ let EventsR2Service = EventsR2Service_1 = class EventsR2Service {
             publicUrl,
             key,
             contentType,
+            ...(contentEncoding ? { contentEncoding } : {}),
             expiresInSeconds: PRESIGN_EXPIRES_SECONDS,
         };
     }

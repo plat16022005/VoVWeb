@@ -76,6 +76,17 @@ export default function AdminSidebar({
       badge: "Mới",
     },
     {
+      title: "Game WebGL",
+      href: "/admin/web-game",
+      icon: (
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 7h8m-8 5h8m-8 5h5M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+        </svg>
+      ),
+      active: pathname.startsWith("/admin/web-game"),
+      badge: "Game",
+    },
+    {
       title: "Nhật Ký Hoạt Động",
       href: "/admin/logs",
       icon: (

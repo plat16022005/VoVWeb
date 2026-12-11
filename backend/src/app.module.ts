@@ -16,6 +16,7 @@ import { PlayerDataModule } from './modules/player-data/player-data.module.js';
 import { TicketsModule } from './modules/tickets/tickets.module.js';
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { WebGameModule } from './modules/web-game/web-game.module.js';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
     TicketsModule,
     LeaderboardModule,
     AnalyticsModule,
+    WebGameModule,
   ],
   controllers: [AppController],
   providers: [

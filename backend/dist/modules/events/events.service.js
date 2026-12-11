@@ -136,7 +136,6 @@ let EventsService = EventsService_1 = class EventsService {
     firebase;
     r2;
     logger = new Logger(EventsService_1.name);
-    buildAssetCache = new Map();
     cachedPublicEvents = null;
     constructor(firebase, r2) {
         this.firebase = firebase;
@@ -700,10 +699,6 @@ let EventsService = EventsService_1 = class EventsService {
         else {
             throw new BadRequestException(`Loại tệp build "${role}" không hợp lệ.`);
         }
-        const cached = this.buildAssetCache.get(sourceUrl);
-        if (cached) {
-            return cached;
-        }
         const res = await fetch(sourceUrl);
         if (!res.ok) {
             throw new NotFoundException(`Không thể tải tệp build (${role}) từ đám mây lưu trữ (${res.status}).`);
@@ -729,14 +724,7 @@ let EventsService = EventsService_1 = class EventsService {
                 finalBuffer = rawBuffer;
             }
         }
-        const entry = { buffer: finalBuffer, contentType };
-        if (this.buildAssetCache.size >= 8) {
-            const oldestKey = this.buildAssetCache.keys().next().value;
-            if (oldestKey)
-                this.buildAssetCache.delete(oldestKey);
-        }
-        this.buildAssetCache.set(sourceUrl, entry);
-        return entry;
+        return { buffer: finalBuffer, contentType };
     }
     buildFirestorePlayerDoc(state, helpedTargetUids, claimedHelperUids) {
         return {

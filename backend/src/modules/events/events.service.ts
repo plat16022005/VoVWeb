@@ -168,11 +168,6 @@ const DEFAULT_REWARDS: EventRewardItemConfig[] = [
 @Injectable()
 export class EventsService {
   private readonly logger = new Logger(EventsService.name);
-  private readonly buildAssetCache = new Map<
-    string,
-    { buffer: Buffer; contentType: string }
-  >();
-
   private cachedPublicEvents: {
     expiresAt: number;
     items: WebEventDocument[];
@@ -992,11 +987,6 @@ export class EventsService {
       throw new BadRequestException(`Loại tệp build "${role}" không hợp lệ.`);
     }
 
-    const cached = this.buildAssetCache.get(sourceUrl);
-    if (cached) {
-      return cached;
-    }
-
     const res = await fetch(sourceUrl);
     if (!res.ok) {
       throw new NotFoundException(
@@ -1028,14 +1018,7 @@ export class EventsService {
       }
     }
 
-    const entry = { buffer: finalBuffer, contentType };
-    if (this.buildAssetCache.size >= 8) {
-      const oldestKey = this.buildAssetCache.keys().next().value;
-      if (oldestKey) this.buildAssetCache.delete(oldestKey);
-    }
-    this.buildAssetCache.set(sourceUrl, entry);
-
-    return entry;
+    return { buffer: finalBuffer, contentType };
   }
 
   private buildFirestorePlayerDoc(

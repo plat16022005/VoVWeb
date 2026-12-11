@@ -189,7 +189,7 @@ export default function Navbar({
             }}
             className="hsr-btn-gold text-[11px] sm:text-sm py-2 sm:py-2.5 px-3 sm:px-6 cursor-pointer whitespace-nowrap"
           >
-            <span>TẢI NGAY</span>
+            <span>CHƠI NGAY</span>
           </button>
         </div>
       </div>
