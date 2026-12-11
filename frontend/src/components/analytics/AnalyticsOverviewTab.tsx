@@ -3,9 +3,12 @@
 import {
   AnalyticsDailyPoint,
   AnalyticsOverview,
+  PLATFORM_ORDER,
   formatCompactNumber,
   formatDurationMinutes,
+  formatFps,
   formatPercent,
+  getPlatformLabel,
 } from "@/services/analytics.service";
 import AnalyticsTrendChart from "./AnalyticsTrendChart";
 
@@ -225,6 +228,100 @@ export default function AnalyticsOverviewTab({
         dailySeries={dailySeries}
         serverLabel={selectedServerLabel}
       />
+
+      {/* Platform & FPS Survey Overview */}
+      <div className="rounded-2xl bg-[#090d24]/90 border border-white/10 p-5 sm:p-6 space-y-5 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+          <div>
+            <h3 className="text-base font-bold text-white uppercase tracking-wider font-[family-name:var(--font-rajdhani)]">
+              Khảo Sát Nền Tảng & Hiệu Năng FPS Toàn Game
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Phân bổ thiết bị người chơi sử dụng, tổng giờ chơi và FPS trung bình gia quyền theo thời gian thực tế.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <span className="px-3 py-1.5 rounded-xl bg-[#3fe9d6]/15 border border-[#3fe9d6]/30 text-[#3fe9d6] font-bold">
+              FPS Trung Bình Toàn Bộ: {formatFps(overview?.Performance.OverallAvgFps)}
+            </span>
+            <span className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300">
+              Đã ghi nhận FPS:{" "}
+              <strong className="text-white">
+                {(overview?.Performance.FpsTrackedUsersCount ?? 0).toLocaleString("vi-VN")}
+              </strong>{" "}
+              người chơi
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {PLATFORM_ORDER.map((pk) => {
+            const perf = overview?.Performance.ByPlatform[pk];
+            const usersCount =
+              perf?.UsersCount ?? overview?.PlatformBreakdown[pk] ?? 0;
+            const playtimeHours =
+              perf?.PlaytimeHours ?? overview?.PlatformPlaytimeHours[pk] ?? 0;
+            const avgFps = perf?.AvgFps ?? 0;
+            const fpsTracked = perf?.FpsTrackedUsersCount ?? 0;
+            const totalPlatformUsers = PLATFORM_ORDER.reduce(
+              (sum, key) =>
+                sum +
+                (overview?.Performance.ByPlatform[key]?.UsersCount ??
+                  overview?.PlatformBreakdown[key] ??
+                  0),
+              0
+            );
+            const sharePct =
+              totalPlatformUsers > 0
+                ? Math.round((usersCount / totalPlatformUsers) * 1000) / 10
+                : 0;
+
+            return (
+              <div
+                key={pk}
+                className="rounded-xl p-4 bg-[#050716] border border-white/10 space-y-2"
+              >
+                <div className="flex items-center justify-between text-xs font-mono">
+                  <span className="font-bold text-white uppercase">
+                    {getPlatformLabel(pk)}
+                  </span>
+                  <span className="text-[11px] text-[#3fe9d6] font-semibold">
+                    {sharePct}%
+                  </span>
+                </div>
+                <div className="text-2xl font-extrabold font-[family-name:var(--font-rajdhani)] text-white">
+                  {usersCount.toLocaleString("vi-VN")}{" "}
+                  <span className="text-xs font-mono font-normal text-slate-400">
+                    người chơi
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#3fe9d6] to-[#f5c767]"
+                    style={{ width: `${Math.min(100, Math.max(0, sharePct))}%` }}
+                  />
+                </div>
+                <div className="pt-1 space-y-0.5 text-[11px] font-mono text-slate-400">
+                  <div className="flex items-center justify-between">
+                    <span>FPS TB:</span>
+                    <strong className="text-[#f5c767]">{formatFps(avgFps)}</strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Giờ chơi:</span>
+                    <strong className="text-slate-200">{playtimeHours} giờ</strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Có đo FPS:</span>
+                    <strong className="text-slate-300">
+                      {fpsTracked.toLocaleString("vi-VN")}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Provider Breakdown & Lifetime Economy */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

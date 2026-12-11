@@ -619,6 +619,13 @@ export class AnalyticsService {
         ? normalizedStats.TodayPlaytimeSeconds
         : 0;
 
+    const avgFpsByPlatform: Record<string, number> = {};
+    for (const [pk, pObj] of Object.entries(normalizedStats.FpsByPlatform)) {
+      if (pObj.AvgFps > 0) {
+        avgFpsByPlatform[pk] = pObj.AvgFps;
+      }
+    }
+
     return {
       targetUid: cleanUid,
       serverId: resolvedServerId,
@@ -655,6 +662,11 @@ export class AnalyticsService {
         longestSessionMinutes:
           Math.round((normalizedStats.LongestSessionSeconds / 60) * 10) / 10,
         todayPlaytimeMinutes: Math.round((todayPlaytimeSec / 60) * 10) / 10,
+        lastPlatform: normalizedStats.LastPlatform,
+        platformsUsed: normalizedStats.PlatformsUsed,
+        avgFps: normalizedStats.AvgFps,
+        lastFps: normalizedStats.LastFps,
+        avgFpsByPlatform,
       },
       profile: {
         InGameName:

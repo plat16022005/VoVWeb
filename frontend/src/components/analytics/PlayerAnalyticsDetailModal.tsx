@@ -1,11 +1,14 @@
 "use client";
 
 import {
+  PLATFORM_ORDER,
   PlayerAnalyticsDetailResponse,
   formatCompactNumber,
   formatDateTimeVi,
   formatDurationMinutes,
+  formatFps,
   getLifecycleMeta,
+  getPlatformLabel,
 } from "@/services/analytics.service";
 
 interface PlayerAnalyticsDetailModalProps {
@@ -185,8 +188,88 @@ export default function PlayerAnalyticsDetailModal({
                     {formatDurationMinutes(
                       detail.analyticsMeta.longestSessionMinutes
                     )}{" "}
-                    · {detail.stats.LastPlatform || "Chưa rõ"}
+                    ·{" "}
+                    {getPlatformLabel(
+                      detail.analyticsMeta.lastPlatform ||
+                        detail.stats.LastPlatform
+                    )}
                   </span>
+                </div>
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 p-4 rounded-xl bg-[#050716] border border-[#f5c767]/25 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="text-[#f5c767] font-bold uppercase">
+                    Nền Tảng &amp; Hiệu Năng FPS
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#3fe9d6]/15 border border-[#3fe9d6]/30 text-[#3fe9d6] font-bold">
+                      FPS TB: {formatFps(detail.analyticsMeta.avgFps)}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300">
+                      FPS gần nhất: {formatFps(detail.analyticsMeta.lastFps)}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300">
+                      Nền tảng cuối:{" "}
+                      <strong className="text-white">
+                        {getPlatformLabel(
+                          detail.analyticsMeta.lastPlatform ||
+                            detail.stats.LastPlatform
+                        )}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+
+                {detail.analyticsMeta.platformsUsed &&
+                  detail.analyticsMeta.platformsUsed.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="text-slate-400">Đã đăng nhập trên:</span>
+                      {detail.analyticsMeta.platformsUsed.map((pk) => (
+                        <span
+                          key={pk}
+                          className="px-2 py-0.5 rounded-md bg-[#3fe9d6]/10 border border-[#3fe9d6]/25 text-[#3fe9d6]"
+                        >
+                          {getPlatformLabel(pk)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                  {PLATFORM_ORDER.filter((pk) => {
+                    const hasUsed =
+                      detail.analyticsMeta.platformsUsed?.includes(pk);
+                    const hasFps =
+                      (detail.analyticsMeta.avgFpsByPlatform?.[pk] ?? 0) > 0;
+                    const hasPlaytime =
+                      (detail.stats.PlaytimeByPlatform?.[pk] ?? 0) > 0;
+                    return hasUsed || hasFps || hasPlaytime;
+                  }).map((pk) => {
+                    const pFps =
+                      detail.analyticsMeta.avgFpsByPlatform?.[pk] ??
+                      detail.stats.FpsByPlatform?.[pk]?.AvgFps ??
+                      0;
+                    const pSeconds =
+                      detail.stats.PlaytimeByPlatform?.[pk] ?? 0;
+                    const pMinutes = Math.round((pSeconds / 60) * 10) / 10;
+                    return (
+                      <div
+                        key={pk}
+                        className="p-2.5 rounded-lg bg-white/[0.03] border border-white/10 space-y-1"
+                      >
+                        <div className="font-bold text-white uppercase">
+                          {getPlatformLabel(pk)}
+                        </div>
+                        <div className="text-[#f5c767]">
+                          {formatFps(pFps)}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {formatDurationMinutes(pMinutes)}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

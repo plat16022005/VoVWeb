@@ -4,10 +4,13 @@ import { useMemo, useState } from "react";
 import {
   AnalyticsLevelBucketKey,
   AnalyticsServerSummary,
+  PLATFORM_ORDER,
   PLAYTIME_BUCKET_ORDER,
   formatCompactNumber,
   formatDurationMinutes,
+  formatFps,
   getEquipmentRarityLabel,
+  getPlatformLabel,
   getPlaytimeBucketLabel,
   getTutorialStepLabel,
 } from "@/services/analytics.service";
@@ -133,6 +136,7 @@ export default function AnalyticsServerMetaTab({
                 <th className="py-3 px-3 text-right">Cấp TB / Max</th>
                 <th className="py-3 px-3 text-right">Lực Chiến TB / Max</th>
                 <th className="py-3 px-3 text-right">Thời Gian Chơi</th>
+                <th className="py-3 px-3 text-right">Hiệu Năng FPS</th>
                 <th className="py-3 px-3 text-right">Đấu Trường</th>
                 <th className="py-3 px-3 text-right">Tài Sản Lưu Trữ</th>
               </tr>
@@ -192,6 +196,16 @@ export default function AnalyticsServerMetaTab({
                         TB{" "}
                         {formatDurationMinutes(srv.AvgPlaytimeMinutesPerPlayer)}
                         /người
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-right text-slate-300">
+                      <div>
+                        <strong className="text-[#f5c767]">
+                          {formatFps(srv.AvgFps)}
+                        </strong>
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {srv.FpsTrackedPlayers.toLocaleString("vi-VN")} đo FPS
                       </div>
                     </td>
                     <td className="py-3 px-3 text-right text-slate-300">
@@ -341,6 +355,64 @@ export default function AnalyticsServerMetaTab({
                         className="h-full rounded-full bg-gradient-to-r from-[#3fe9d6] to-[#f5c767]"
                         style={{ width: `${count > 0 ? Math.max(4, pct) : 0}%` }}
                       />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2c. Server Platform & FPS Breakdown */}
+          <div className="rounded-2xl bg-[#090d24]/90 border border-white/10 p-5 sm:p-6 space-y-4 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div>
+                <h4 className="text-sm sm:text-base font-bold text-white uppercase tracking-wider font-[family-name:var(--font-rajdhani)]">
+                  Nền Tảng & Hiệu Năng FPS — {activeServer.ServerName}
+                </h4>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Phân bổ thiết bị và tốc độ khung hình trung bình của Chỉ Huy trên cụm máy chủ này.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <span className="px-2.5 py-1 rounded-lg bg-[#3fe9d6]/15 border border-[#3fe9d6]/30 text-[#3fe9d6] font-bold">
+                  FPS TB: {formatFps(activeServer.AvgFps)}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300">
+                  Có đo FPS: {activeServer.FpsTrackedPlayers.toLocaleString("vi-VN")}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {PLATFORM_ORDER.map((pk) => {
+                const count =
+                  activeServer.FpsByPlatform?.[pk]?.UsersCount ??
+                  activeServer.PlatformBreakdown?.[pk] ??
+                  0;
+                const fpsItem = activeServer.FpsByPlatform?.[pk];
+                const avgFps = fpsItem?.AvgFps ?? 0;
+                const playtimeHours = fpsItem?.PlaytimeHours ?? 0;
+                return (
+                  <div
+                    key={pk}
+                    className="p-3.5 rounded-xl bg-[#050716] border border-white/5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-xs font-mono">
+                      <span className="font-bold text-white uppercase">
+                        {getPlatformLabel(pk)}
+                      </span>
+                      <span className="text-[#f5c767] font-semibold">
+                        {formatFps(avgFps)}
+                      </span>
+                    </div>
+                    <div className="text-lg font-extrabold font-[family-name:var(--font-rajdhani)] text-[#3fe9d6]">
+                      {count.toLocaleString("vi-VN")}{" "}
+                      <span className="text-[11px] font-mono font-normal text-slate-400">
+                        người
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-400">
+                      Thời lượng: <strong className="text-slate-200">{playtimeHours}g</strong>
                     </div>
                   </div>
                 );
