@@ -48,6 +48,19 @@ export interface TicketImagePresignResult {
   expiresInSeconds: number;
 }
 
+export interface WebGameUploadFileInput {
+  path: string;
+  size: number;
+}
+
+export interface WebGameUploadFileResult {
+  path: string;
+  uploadUrl: string;
+  publicUrl: string;
+  contentType: string;
+  contentEncoding?: 'br' | 'gzip';
+}
+
 export interface DeleteR2ObjectsResult {
   deletedKeys: string[];
   failedKeys: string[];
@@ -170,6 +183,206 @@ export class GachaR2Service {
       bucketName,
       publicUrl,
     };
+  }
+
+  createWebGameUploadBatch(
+    rawFiles: WebGameUploadFileInput[],
+  ): { buildId: string; files: WebGameUploadFileResult[]; indexUrl: string } {
+    if (!Array.isArray(rawFiles) || rawFiles.length < 4 || rawFiles.length > 1500) {
+      throw new BadRequestException('Bản build cần có từ 4 đến 1.500 tệp.');
+    }
+    const files = rawFiles.map((file) => {
+      if (!file || typeof file !== 'object') {
+        throw new BadRequestException('Thông tin tệp trong bản build không hợp lệ.');
+      }
+      return {
+        path: this.validateWebGamePath(file.path),
+        size: Number(file.size),
+      };
+    });
+    if (files.some((file) => !Number.isFinite(file.size) || file.size <= 0 || file.size > 2_000_000_000)) {
+      throw new BadRequestException('Kích thước tệp trong bản build không hợp lệ.');
+    }
+    if (files.reduce((sum, file) => sum + file.size, 0) > 3_000_000_000) {
+      throw new BadRequestException('Tổng dung lượng bản build vượt quá 3 GB.');
+    }
+    if (!files.some((file) => file.path === 'index.html')) {
+      throw new BadRequestException('Thư mục build phải chứa index.html ở thư mục gốc.');
+    }
+    const hasLoader = files.some((file) => /\.loader\.js$/i.test(file.path));
+    const hasFramework = files.some((file) => /\.framework\.js(?:\.(?:br|gz|unityweb))?$/i.test(file.path));
+    const hasData = files.some((file) => /\.data(?:\.(?:br|gz|unityweb))?$/i.test(file.path));
+    const hasWasm = files.some((file) => /\.wasm(?:\.(?:br|gz|unityweb))?$/i.test(file.path));
+    if (!hasLoader || !hasFramework || !hasData || !hasWasm) {
+      throw new BadRequestException('Không tìm đủ loader.js, framework.js, data và wasm trong bản build Unity.');
+    }
+    if (new Set(files.map((file) => file.path.toLowerCase())).size !== files.length) {
+      throw new BadRequestException('Thư mục build có đường dẫn tệp trùng nhau.');
+    }
+
+    const buildId = `${Date.now()}_${randomBytes(6).toString('hex')}`;
+    const config = this.getConfig();
+    const signedFiles = files.map((file) => {
+      const contentType = this.getWebGameContentType(file.path);
+      const lowerPath = file.path.toLowerCase();
+      const contentEncoding: 'br' | 'gzip' | undefined = lowerPath.endsWith('.br')
+        ? 'br'
+        : lowerPath.endsWith('.gz')
+          ? 'gzip'
+          : undefined;
+      const key = `web-game/${buildId}/${file.path}`;
+      const host = `${config.accountId}.r2.cloudflarestorage.com`;
+      const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
+      const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
+      const region = 'auto';
+      const service = 's3';
+      const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+      const signedHeaders = contentEncoding ? 'content-encoding;content-type;host' : 'content-type;host';
+      const queryEntries: [string, string][] = [
+        ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+        ['X-Amz-Credential', `${config.accessKeyId}/${credentialScope}`],
+        ['X-Amz-Date', amzDate],
+        ['X-Amz-Expires', String(3600)],
+        ['X-Amz-SignedHeaders', signedHeaders],
+      ];
+      queryEntries.sort(([a], [b]) => a.localeCompare(b));
+      const canonicalQueryString = queryEntries
+        .map(([keyName, value]) => `${encodeRfc3986(keyName)}=${encodeRfc3986(value)}`)
+        .join('&');
+      const canonicalHeaders =
+        (contentEncoding ? `content-encoding:${contentEncoding}\n` : '') +
+        `content-type:${contentType}\n` +
+        `host:${host}\n`;
+      const canonicalRequest = [
+        'PUT', canonicalUri, canonicalQueryString, canonicalHeaders,
+        signedHeaders, 'UNSIGNED-PAYLOAD',
+      ].join('\n');
+      const stringToSign = [
+        'AWS4-HMAC-SHA256', amzDate, credentialScope, sha256Hex(canonicalRequest),
+      ].join('\n');
+      const signature = createHmac(
+        'sha256',
+        deriveSigningKey(config.secretAccessKey, dateStamp, region, service),
+      ).update(stringToSign).digest('hex');
+      return {
+        path: file.path,
+        uploadUrl: `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`,
+        publicUrl: `${config.publicUrl}/${key}`,
+        contentType,
+        ...(contentEncoding ? { contentEncoding } : {}),
+      };
+    });
+    const indexUrl = signedFiles.find((file) => file.path === 'index.html')!.publicUrl;
+    return { buildId, files: signedFiles, indexUrl };
+  }
+
+  async activateWebGameBuild(input: {
+    buildId: string;
+    indexUrl: string;
+    fileCount: number;
+    totalSizeBytes: number;
+    updatedBy: string;
+  }): Promise<{ buildId: string; indexUrl: string; uploadedAt: string; fileCount: number; totalSizeBytes: number }> {
+    if (!/^\d{13}_[a-f0-9]{12}$/.test(input.buildId)) {
+      throw new BadRequestException('Mã bản build không hợp lệ.');
+    }
+    if (
+      !Number.isSafeInteger(input.fileCount) || input.fileCount < 4 || input.fileCount > 1500 ||
+      !Number.isSafeInteger(input.totalSizeBytes) || input.totalSizeBytes <= 0 || input.totalSizeBytes > 3_000_000_000
+    ) {
+      throw new BadRequestException('Thông tin dung lượng bản build không hợp lệ.');
+    }
+    const config = this.getConfig();
+    const expectedIndexUrl = `${config.publicUrl}/web-game/${input.buildId}/index.html`;
+    if (input.indexUrl !== expectedIndexUrl) {
+      throw new BadRequestException('Đường dẫn trang game không hợp lệ.');
+    }
+    const manifest = {
+      buildId: input.buildId,
+      indexUrl: expectedIndexUrl,
+      uploadedAt: new Date().toISOString(),
+      fileCount: Math.max(0, Math.round(input.fileCount)),
+      totalSizeBytes: Math.max(0, Math.round(input.totalSizeBytes)),
+      updatedBy: String(input.updatedBy || 'Admin').slice(0, 100),
+    };
+    const body = Buffer.from(JSON.stringify(manifest));
+    const key = 'web-game/active.json';
+    const host = `${config.accountId}.r2.cloudflarestorage.com`;
+    const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
+    const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
+    const region = 'auto';
+    const service = 's3';
+    const scope = `${dateStamp}/${region}/${service}/aws4_request`;
+    const payloadHash = sha256Hex(body);
+    const canonicalHeaders =
+      `content-type:application/json\n` +
+      `host:${host}\n` +
+      `x-amz-content-sha256:${payloadHash}\n` +
+      `x-amz-date:${amzDate}\n`;
+    const signedHeaders = 'content-type;host;x-amz-content-sha256;x-amz-date';
+    const canonicalRequest = [
+      'PUT', canonicalUri, '', canonicalHeaders, signedHeaders, payloadHash,
+    ].join('\n');
+    const stringToSign = [
+      'AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest),
+    ].join('\n');
+    const signature = createHmac(
+      'sha256', deriveSigningKey(config.secretAccessKey, dateStamp, region, service),
+    ).update(stringToSign).digest('hex');
+    const authorization =
+      `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, ` +
+      `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+    const response = await fetch(`https://${host}${canonicalUri}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-amz-content-sha256': payloadHash,
+        'x-amz-date': amzDate,
+        Authorization: authorization,
+      },
+      body,
+    });
+    if (!response.ok) throw new InternalServerErrorException(`Không thể kích hoạt bản build (R2 ${response.status}).`);
+    return manifest;
+  }
+
+  async getActiveWebGameBuild(): Promise<Record<string, unknown> | null> {
+    const config = this.getConfig();
+    const response = await fetch(`${config.publicUrl}/web-game/active.json`, { cache: 'no-store' });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new InternalServerErrorException('Không thể tải cấu hình bản build game.');
+    return (await response.json()) as Record<string, unknown>;
+  }
+
+  private validateWebGamePath(rawPath: string): string {
+    if (typeof rawPath !== 'string') throw new BadRequestException('Đường dẫn tệp không hợp lệ.');
+    const path = rawPath.replace(/\\/g, '/').replace(/^\/+/, '').trim();
+    const segments = path.split('/');
+    if (!path || path.length > 400 || segments.some((segment) =>
+      !segment || segment === '.' || segment === '..' ||
+      /[<>:"|?*%]/.test(segment) || Array.from(segment).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+    )) {
+      throw new BadRequestException('Đường dẫn trong thư mục build có ký tự không được hỗ trợ.');
+    }
+    return segments.join('/');
+  }
+
+  private getWebGameContentType(path: string): string {
+    const base = path.toLowerCase().replace(/\.(br|gz|unityweb)$/i, '');
+    if (base.endsWith('.html')) return 'text/html; charset=utf-8';
+    if (base.endsWith('.js')) return 'application/javascript; charset=utf-8';
+    if (base.endsWith('.wasm')) return 'application/wasm';
+    if (base.endsWith('.css')) return 'text/css; charset=utf-8';
+    if (base.endsWith('.json')) return 'application/json';
+    if (base.endsWith('.svg')) return 'image/svg+xml';
+    if (base.endsWith('.png')) return 'image/png';
+    if (base.endsWith('.jpg') || base.endsWith('.jpeg')) return 'image/jpeg';
+    if (base.endsWith('.webp')) return 'image/webp';
+    if (base.endsWith('.mp3')) return 'audio/mpeg';
+    if (base.endsWith('.ogg')) return 'audio/ogg';
+    if (base.endsWith('.mp4')) return 'video/mp4';
+    if (base.endsWith('.txt')) return 'text/plain; charset=utf-8';
+    return 'application/octet-stream';
   }
 
   validateGachaBannerUploadInput(input: CreateGachaBannerPresignInput): {

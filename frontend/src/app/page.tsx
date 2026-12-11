@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { soundEngine } from "@/services/audio.service";
 
 import StarCanvas from "@/components/common/StarCanvas";
@@ -16,17 +17,16 @@ import CommunitySection from "@/components/home/CommunitySection";
 import Footer from "@/components/home/Footer";
 
 import TrailerModal from "@/components/modals/TrailerModal";
-import PlayModal from "@/components/modals/PlayModal";
 import GiftcodeModal from "@/components/modals/GiftcodeModal";
 
 export default function HonkaiStarRailHome() {
   // Global & Audio States
   const [bgmPlaying, setBgmPlaying] = useState(false);
   const [serverOnline, setServerOnline] = useState(true);
+  const router = useRouter();
 
   // Modals
   const [trailerModalOpen, setTrailerModalOpen] = useState(false);
-  const [playModalOpen, setPlayModalOpen] = useState(false);
   const [rewardsModalOpen, setRewardsModalOpen] = useState(false);
 
   // Check backend health on mount
@@ -55,6 +55,8 @@ export default function HonkaiStarRailHome() {
     setBgmPlaying(playing);
   };
 
+  const handleOpenGame = () => router.push("/play");
+
   return (
     <div className="relative w-full min-h-screen flex flex-col items-center bg-[#04050d] text-[#e8eaf6] overflow-x-hidden selection:bg-[#f5c767] selection:text-[#04050d]">
       {/* Background Starry Particles */}
@@ -64,13 +66,13 @@ export default function HonkaiStarRailHome() {
       <Navbar
         bgmPlaying={bgmPlaying}
         onToggleBgm={handleToggleBgm}
-        onOpenPlayModal={() => setPlayModalOpen(true)}
+        onOpenPlayModal={handleOpenGame}
       />
 
       {/* Hero Cinematic Section */}
       <HeroSection
         serverOnline={serverOnline}
-        onOpenPlayModal={() => setPlayModalOpen(true)}
+        onOpenPlayModal={handleOpenGame}
         onOpenTrailerModal={() => setTrailerModalOpen(true)}
       />
 
@@ -82,20 +84,18 @@ export default function HonkaiStarRailHome() {
       {/* News & Events */}
       <NewsSection
         onOpenTrailerModal={() => setTrailerModalOpen(true)}
-        onOpenPlayModal={() => setPlayModalOpen(true)}
+        onOpenPlayModal={handleOpenGame}
       />
 
       {/* Interactive 2.5D Characters Showcase */}
-      <CharacterShowcase
-        onOpenPlayModal={() => setPlayModalOpen(true)}
-      />
+      <CharacterShowcase onOpenPlayModal={handleOpenGame} />
 
       {/* World Expedition */}
       <WorldSection />
 
       {/* Hall of Fame / Leaderboard */}
       <LeaderboardSection
-        onOpenPlayModal={() => setPlayModalOpen(true)}
+        onOpenPlayModal={handleOpenGame}
       />
 
       {/* Wallpapers & Media */}
@@ -111,12 +111,7 @@ export default function HonkaiStarRailHome() {
       <TrailerModal
         isOpen={trailerModalOpen}
         onClose={() => setTrailerModalOpen(false)}
-        onOpenPlayModal={() => setPlayModalOpen(true)}
-      />
-
-      <PlayModal
-        isOpen={playModalOpen}
-        onClose={() => setPlayModalOpen(false)}
+        onOpenPlayModal={handleOpenGame}
       />
 
       <GiftcodeModal

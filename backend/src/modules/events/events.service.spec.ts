@@ -71,6 +71,33 @@ describe('Events HTML Merger & EventsService', () => {
       expect(merged).toContain('<!-- VOV_UNITY_BRIDGE_START -->');
       expect(merged).toContain('"eventId":"ev_wheel_01"');
     });
+
+    it('loads Unity build files directly from their R2 URLs', () => {
+      const merged = mergeHtmlWithUnityBuild({
+        eventId: 'ev_wheel_01',
+        eventTitle: 'Veyra Event',
+        unityTargetObject: 'LuckyWheelManager',
+        rawHtml: '<html><body><canvas id="unity-canvas"></canvas></body></html>',
+        unityBuild: {
+          BuildName: 'VeyraBuild',
+          LoaderUrl: 'https://cdn.example.com/Build/loader.js',
+          LoaderKey: 'loader.js',
+          DataUrl: 'https://cdn.example.com/Build/data.data.br',
+          DataKey: 'data.data.br',
+          FrameworkUrl: 'https://cdn.example.com/Build/framework.js.br',
+          FrameworkKey: 'framework.js.br',
+          WasmUrl: 'https://cdn.example.com/Build/code.wasm.br',
+          WasmKey: 'code.wasm.br',
+          Compression: 'brotli',
+          TotalSizeBytes: 1024,
+          UploadedAt: '2026-12-11T00:00:00.000Z',
+        },
+      });
+
+      expect(merged).toContain('CONFIG.unityBuild.LoaderUrl');
+      expect(merged).toContain('CONFIG.unityBuild.DataUrl');
+      expect(merged).not.toContain('var baseProxy = state.apiUrl');
+    });
   });
 
   describe('EventsService CRUD', () => {

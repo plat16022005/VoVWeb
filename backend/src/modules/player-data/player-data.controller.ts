@@ -7,6 +7,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { PlayerDataService } from './player-data.service.js';
 
@@ -148,6 +149,13 @@ export class PlayerDataController {
   }
 
   @Post('players/:serverId/:uid/revoke-item')
+  @RateLimit({
+    name: 'player-data-revoke-item',
+    limit: 15,
+    windowSeconds: 60,
+    keyBy: 'user-or-ip',
+    message: 'Thao tác thu hồi vật phẩm quá nhanh. Vui lòng chờ giây lát.',
+  })
   async revokeInventoryItem(
     @Headers('authorization') authHeader: string | undefined,
     @Param('serverId') serverId: string,
@@ -168,6 +176,13 @@ export class PlayerDataController {
   }
 
   @Post('players/:serverId/:uid/revoke-equipment')
+  @RateLimit({
+    name: 'player-data-revoke-equip',
+    limit: 15,
+    windowSeconds: 60,
+    keyBy: 'user-or-ip',
+    message: 'Thao tác thu hồi trang bị quá nhanh. Vui lòng chờ giây lát.',
+  })
   async revokeEquipment(
     @Headers('authorization') authHeader: string | undefined,
     @Param('serverId') serverId: string,

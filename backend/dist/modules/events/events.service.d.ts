@@ -6,7 +6,6 @@ export declare class EventsService {
     private readonly firebase;
     private readonly r2;
     private readonly logger;
-    private readonly buildAssetCache;
     private cachedPublicEvents;
     constructor(firebase: GachaFirebaseService, r2: EventsR2Service);
     private invalidatePublicEventsCache;

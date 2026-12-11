@@ -21,6 +21,41 @@ describe('GachaR2Service - ảnh đính kèm phiếu hỗ trợ', () => {
 
   const input = { fileName: 'anh.png', contentType: 'image/png', fileSize: 1000 };
 
+  it('creates upload targets for a full Unity build and signs Brotli metadata', () => {
+    const result = service.createWebGameUploadBatch([
+      { path: 'index.html', size: 200 },
+      { path: 'Build/game.loader.js', size: 100 },
+      { path: 'Build/game.framework.js.br', size: 200 },
+      { path: 'Build/game.data.br', size: 400 },
+      { path: 'Build/game.wasm.br', size: 300 },
+      { path: 'StreamingAssets/config.json', size: 20 },
+    ]);
+
+    expect(result.indexUrl).toBe(`https://cdn.test/web-game/${result.buildId}/index.html`);
+    expect(result.files.find((file) => file.path.endsWith('framework.js.br'))).toMatchObject({
+      contentType: 'application/javascript; charset=utf-8',
+      contentEncoding: 'br',
+    });
+    expect(result.files.find((file) => file.path === 'index.html')?.contentType)
+      .toBe('text/html; charset=utf-8');
+  });
+
+  it('rejects incomplete or unsafe Unity build folders', () => {
+    expect(() => service.createWebGameUploadBatch([
+      { path: '../index.html', size: 10 },
+      { path: 'Build/game.loader.js', size: 10 },
+      { path: 'Build/game.framework.js.br', size: 10 },
+      { path: 'Build/game.data.br', size: 10 },
+      { path: 'Build/game.wasm.br', size: 10 },
+    ])).toThrow(BadRequestException);
+    expect(() => service.createWebGameUploadBatch([
+      { path: 'index.html', size: 10 },
+      { path: 'Build/game.loader.js', size: 10 },
+      { path: 'Build/game.framework.js.br', size: 10 },
+      { path: 'Build/game.data.br', size: 10 },
+    ])).toThrow(BadRequestException);
+  });
+
   it('tạo link tải vào thư mục riêng của người chơi', () => {
     const res = service.createTicketImagePresignUrl(uid, input);
     expect(res.key).toMatch(/^tickets\/player_uid_1\/\d+_[0-9a-f]{8}\.png$/);

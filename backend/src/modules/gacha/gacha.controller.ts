@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { GachaFirebaseService } from './gacha-firebase.service.js';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaService } from './gacha.service.js';
 
 const GACHA_READ_PERMISSIONS = [
@@ -215,6 +216,13 @@ export class GachaController {
   // ==================== MEDIA (R2) ====================
 
   @Post('media/presign')
+  @RateLimit({
+    name: 'gacha-media-presign',
+    limit: 20,
+    windowSeconds: 300,
+    keyBy: 'user-or-ip',
+    message: 'Yêu cầu ký liên kết tải ảnh quá nhanh. Vui lòng chờ giây lát.',
+  })
   async createMediaPresign(
     @Headers('authorization') authHeader: string | undefined,
     @Body() body: Record<string, unknown>,

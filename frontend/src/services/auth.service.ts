@@ -13,6 +13,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc, updateDoc, deleteField, collection, getDocs, onSnapshot } from "firebase/firestore";
 import { auth, db, googleProvider, isFirebaseConfigured } from "@/lib/firebase";
+import { checkAuthActionRateLimit } from "@/lib/authRateLimit";
 import { playersService } from "./players.service";
 
 export type UserRole = "Admin" | "Manager" | "Player";
@@ -470,6 +471,8 @@ export const authService = {
       throw new Error("Cấu hình Firebase chưa được khởi tạo. Vui lòng kiểm tra .env.local");
     }
 
+    await checkAuthActionRateLimit("register", data.email);
+
     try {
       // Tạo User trên Firebase Authentication
       const credential = await createUserWithEmailAndPassword(
@@ -539,6 +542,8 @@ export const authService = {
     if (!auth || !isFirebaseConfigured) {
       throw new Error("Cấu hình Firebase chưa được khởi tạo. Vui lòng kiểm tra .env.local");
     }
+
+    await checkAuthActionRateLimit("login", data.email);
 
     try {
       const credential = await signInWithEmailAndPassword(
@@ -727,6 +732,8 @@ export const authService = {
 
   // 3b. Đăng nhập / Trải nghiệm nhanh dưới dạng Khách (Guest)
   async loginAsGuest(): Promise<AuthUser> {
+    await checkAuthActionRateLimit("guest");
+
     let guestId = `guest_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const guestUsername = `Chỉ Huy Khách #${Math.floor(1000 + Math.random() * 9000)}`;
     const now = new Date().toISOString();
@@ -790,6 +797,8 @@ export const authService = {
     if (!email.trim()) {
       throw new Error("Vui lòng nhập địa chỉ Email vào ô bên trên để nhận hướng dẫn khôi phục mật khẩu.");
     }
+
+    await checkAuthActionRateLimit("forgot_password", email);
 
     try {
       await sendPasswordResetEmail(auth, email.trim());

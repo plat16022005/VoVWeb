@@ -522,11 +522,16 @@ export function mergeHtmlWithUnityBuild(options: {
     document.body.appendChild(overlay);
 
     var buildVer = encodeURIComponent(CONFIG.unityBuild.UploadedAt || "1");
-    var baseProxy = state.apiUrl + "/events/public/" + encodeURIComponent(state.eventId) + "/build";
-    var loaderSrc = baseProxy + "/loader?v=" + buildVer;
-    var dataSrc = baseProxy + "/data?v=" + buildVer;
-    var frameworkSrc = baseProxy + "/framework?v=" + buildVer;
-    var wasmSrc = baseProxy + "/wasm?v=" + buildVer;
+    // Build assets are public R2 objects. Loading them here avoids buffering
+    // multi-gigabyte Unity data files in the API process on Render.
+    function versionedAssetUrl(url) {
+      var separator = url.indexOf("?") === -1 ? "?" : "&";
+      return url + separator + "v=" + buildVer;
+    }
+    var loaderSrc = versionedAssetUrl(CONFIG.unityBuild.LoaderUrl);
+    var dataSrc = versionedAssetUrl(CONFIG.unityBuild.DataUrl);
+    var frameworkSrc = versionedAssetUrl(CONFIG.unityBuild.FrameworkUrl);
+    var wasmSrc = versionedAssetUrl(CONFIG.unityBuild.WasmUrl);
     var streamingUrl = state.apiUrl + "/events/public/" + encodeURIComponent(state.eventId) + "/StreamingAssets";
 
     var script = document.createElement("script");

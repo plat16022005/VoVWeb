@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { applyRouteRateLimit } from "@/lib/serverRateLimit";
 
 // Các loại MIME được phép tải lên bài blog & nhân vật
 const ALLOWED_IMAGE_TYPES = [
@@ -56,6 +57,16 @@ function getR2Client() {
 }
 
 export async function POST(req: Request) {
+  const rateCheck = applyRouteRateLimit(req, {
+    name: "r2-presign",
+    limit: 20,
+    windowSeconds: 300,
+    message: "Bạn yêu cầu tải tệp lên quá liên tục. Vui lòng chờ ít phút.",
+  });
+  if (!rateCheck.allowed && rateCheck.response) {
+    return rateCheck.response;
+  }
+
   try {
     const body = await req.json();
     const { filename, contentType, fileSize } = body;

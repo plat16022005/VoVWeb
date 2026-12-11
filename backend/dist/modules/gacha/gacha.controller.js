@@ -12,6 +12,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query, } from '@nestjs/common';
 import { GachaFirebaseService } from './gacha-firebase.service.js';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaService } from './gacha.service.js';
 const GACHA_READ_PERMISSIONS = [
     'gamedata.gacha.view',
@@ -254,6 +255,13 @@ __decorate([
 ], GachaController.prototype, "deleteBannerFromSeason", null);
 __decorate([
     Post('media/presign'),
+    RateLimit({
+        name: 'gacha-media-presign',
+        limit: 20,
+        windowSeconds: 300,
+        keyBy: 'user-or-ip',
+        message: 'Yêu cầu ký liên kết tải ảnh quá nhanh. Vui lòng chờ giây lát.',
+    }),
     __param(0, Headers('authorization')),
     __param(1, Body()),
     __metadata("design:type", Function),

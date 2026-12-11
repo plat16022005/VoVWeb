@@ -34,12 +34,44 @@ export interface TicketImagePresignResult {
     contentType: string;
     expiresInSeconds: number;
 }
+export interface WebGameUploadFileInput {
+    path: string;
+    size: number;
+}
+export interface WebGameUploadFileResult {
+    path: string;
+    uploadUrl: string;
+    publicUrl: string;
+    contentType: string;
+    contentEncoding?: 'br' | 'gzip';
+}
 export interface DeleteR2ObjectsResult {
     deletedKeys: string[];
     failedKeys: string[];
 }
 export declare class GachaR2Service {
     private getConfig;
+    createWebGameUploadBatch(rawFiles: WebGameUploadFileInput[]): {
+        buildId: string;
+        files: WebGameUploadFileResult[];
+        indexUrl: string;
+    };
+    activateWebGameBuild(input: {
+        buildId: string;
+        indexUrl: string;
+        fileCount: number;
+        totalSizeBytes: number;
+        updatedBy: string;
+    }): Promise<{
+        buildId: string;
+        indexUrl: string;
+        uploadedAt: string;
+        fileCount: number;
+        totalSizeBytes: number;
+    }>;
+    getActiveWebGameBuild(): Promise<Record<string, unknown> | null>;
+    private validateWebGamePath;
+    private getWebGameContentType;
     validateGachaBannerUploadInput(input: CreateGachaBannerPresignInput): {
         seasonId: string;
         bannerId: string;

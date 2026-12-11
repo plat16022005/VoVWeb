@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { RateLimitGuard } from './common/rate-limit/rate-limit.guard.js';
+import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { PlayersModule } from './modules/players/players.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ServersModule } from './modules/servers/servers.module.js';
@@ -13,9 +16,11 @@ import { PlayerDataModule } from './modules/player-data/player-data.module.js';
 import { TicketsModule } from './modules/tickets/tickets.module.js';
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { WebGameModule } from './modules/web-game/web-game.module.js';
 
 @Module({
   imports: [
+    RateLimitModule,
     PlayersModule,
     AuthModule,
     ServersModule,
@@ -28,8 +33,15 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
     TicketsModule,
     LeaderboardModule,
     AnalyticsModule,
+    WebGameModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: RateLimitGuard,
+    },
+  ],
 })
 export class AppModule { }

@@ -11,6 +11,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query, Res, } from '@nestjs/common';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { EventsService } from './events.service.js';
 const EVENT_READ_PERMISSIONS = [
@@ -179,6 +180,13 @@ __decorate([
 ], EventsController.prototype, "getPlayerEventState", null);
 __decorate([
     Post(':eventId/missions/:missionId/claim'),
+    RateLimit({
+        name: 'events-mission-claim',
+        limit: 15,
+        windowSeconds: 60,
+        keyBy: 'user-or-ip',
+        message: 'Nhận thưởng nhiệm vụ quá nhanh. Vui lòng chờ giây lát.',
+    }),
     __param(0, Param('eventId')),
     __param(1, Param('missionId')),
     __param(2, Headers('authorization')),
@@ -188,6 +196,13 @@ __decorate([
 ], EventsController.prototype, "claimMissionReward", null);
 __decorate([
     Post(':eventId/referral/redeem'),
+    RateLimit({
+        name: 'events-referral-redeem',
+        limit: 5,
+        windowSeconds: 600,
+        keyBy: 'user-or-ip',
+        message: 'Bạn nhập mã mời quá nhiều lần. Vui lòng thử lại sau ít phút.',
+    }),
     __param(0, Param('eventId')),
     __param(1, Headers('authorization')),
     __param(2, Body()),
@@ -197,6 +212,13 @@ __decorate([
 ], EventsController.prototype, "redeemInviteCode", null);
 __decorate([
     Post(':eventId/spin'),
+    RateLimit({
+        name: 'events-spin',
+        limit: 20,
+        windowSeconds: 60,
+        keyBy: 'user-or-ip',
+        message: 'Bạn quay sự kiện quá nhanh. Vui lòng thao tác chậm lại.',
+    }),
     __param(0, Param('eventId')),
     __param(1, Headers('authorization')),
     __param(2, Body()),
@@ -214,6 +236,13 @@ __decorate([
 ], EventsController.prototype, "getPlayerServerCharacters", null);
 __decorate([
     Post(':eventId/inventory/claim'),
+    RateLimit({
+        name: 'events-inventory-claim',
+        limit: 10,
+        windowSeconds: 300,
+        keyBy: 'user-or-ip',
+        message: 'Gửi quà về hòm thư quá nhanh. Vui lòng chờ ít phút.',
+    }),
     __param(0, Param('eventId')),
     __param(1, Headers('authorization')),
     __param(2, Body()),
@@ -263,6 +292,13 @@ __decorate([
 ], EventsController.prototype, "updateEvent", null);
 __decorate([
     Post(':eventId/upload-package'),
+    RateLimit({
+        name: 'events-upload-package',
+        limit: 5,
+        windowSeconds: 300,
+        keyBy: 'user-or-ip',
+        message: 'Tải lên gói sự kiện quá liên tục. Vui lòng thử lại sau ít phút.',
+    }),
     __param(0, Headers('authorization')),
     __param(1, Param('eventId')),
     __param(2, Body()),
@@ -289,6 +325,13 @@ __decorate([
 ], EventsController.prototype, "deleteEvent", null);
 __decorate([
     Post('media/presign'),
+    RateLimit({
+        name: 'events-media-presign',
+        limit: 20,
+        windowSeconds: 300,
+        keyBy: 'user-or-ip',
+        message: 'Yêu cầu ký liên kết tải ảnh quá nhanh. Vui lòng chờ giây lát.',
+    }),
     __param(0, Headers('authorization')),
     __param(1, Body()),
     __metadata("design:type", Function),

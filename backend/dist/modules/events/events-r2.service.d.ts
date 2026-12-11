@@ -12,6 +12,7 @@ export interface EventMediaPresignResult {
     publicUrl: string;
     key: string;
     contentType: string;
+    contentEncoding?: 'br' | 'gzip';
     expiresInSeconds: number;
 }
 export interface ExtractedUnityBuildFile {
