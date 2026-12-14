@@ -1,0 +1,19 @@
+title = "VoVWeb - Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public Firebase Web SDK client config, vendored/build dirs, and UI/type false positives"
+paths = [
+  '''^frontend/src/lib/firebase\.ts$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+  '''^backend/coverage/''',
+]
+regexes = [
+  '''abc123def456''',
+  '''AnalyticsPlaytimeBucketKey''',
+  '''PLAYTIME_BUCKET_LABELS''',
+  '''Churned14dPlus''',
+]
