@@ -3,11 +3,16 @@ title = "VoVWeb - Gitleaks Config"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Public Firebase Web SDK client config and vendored/build directories"
+[allowlist]
+description = "Public Firebase Web SDK client config, vendored/build dirs, and NestJS boilerplate/type false positives"
 paths = [
   '''^frontend/src/lib/firebase\.ts$''',
   '''(^|/)node_modules/''',
   '''(^|/)\.next/''',
   '''^backend/coverage/''',
+]
+regexes = [
+  '''abc123def456''',
+  '''AnalyticsPlaytimeBucketKey''',
+  '''PLAYTIME_BUCKET_LABELS''',
 ]
