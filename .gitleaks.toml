@@ -1,0 +1,13 @@
+title = "VoVWeb - Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public Firebase Web SDK client config and vendored/build directories"
+paths = [
+  '''^frontend/src/lib/firebase\.ts$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+  '''^backend/coverage/''',
+]

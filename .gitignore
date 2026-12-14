@@ -18,3 +18,7 @@ dist/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Secret scan reports
+gitleaks-report.json
+gitleaks-report.sarif
