@@ -469,6 +469,68 @@ export interface PlayerAnalyticsDetailResponse {
   stats: PlayerUserStats;
 }
 
+export type DatabaseUsageGranularity = "hour" | "day";
+
+export type DatabaseUsageStatusCode =
+  | "OK"
+  | "MISSING_CREDENTIALS"
+  | "PERMISSION_DENIED"
+  | "API_UNAVAILABLE";
+
+export interface DatabaseUsageTotals {
+  Reads: number;
+  Writes: number;
+  Deletes: number;
+  TotalOps: number;
+}
+
+export interface DatabaseUsageSeriesPoint {
+  Key: string;
+  Label: string;
+  Reads: number;
+  Writes: number;
+  Deletes: number;
+  TotalOps: number;
+}
+
+export interface DatabaseUsageClusterItem {
+  DatabaseId: string;
+  DisplayName: string;
+  Reads: number;
+  Writes: number;
+  Deletes: number;
+  TotalOps: number;
+  SharePct: number;
+}
+
+export interface AnalyticsDatabaseUsageResponse {
+  available: boolean;
+  statusCode: DatabaseUsageStatusCode;
+  message: string | null;
+  days: number;
+  granularity: DatabaseUsageGranularity;
+  today: DatabaseUsageTotals;
+  periodTotal: DatabaseUsageTotals;
+  dailyAverage: DatabaseUsageTotals;
+  peakPoint: {
+    Key: string;
+    Label: string;
+    Reads: number;
+    Writes: number;
+    Deletes: number;
+    TotalOps: number;
+  } | null;
+  dailyQuotaReference: {
+    Reads: number;
+    Writes: number;
+    Deletes: number;
+  };
+  series: DatabaseUsageSeriesPoint[];
+  byDatabase: DatabaseUsageClusterItem[];
+  fetchedAt: string;
+  cached: boolean;
+}
+
 async function getBearerHeaders(): Promise<Record<string, string>> {
   const user = auth?.currentUser;
   if (!user) {
@@ -562,6 +624,28 @@ export const analyticsService = {
     return parseApiResponse<PlayerAnalyticsDetailResponse>(
       res,
       "Không thể tải hồ sơ thống kê chi tiết của người chơi."
+    );
+  },
+
+  async getDatabaseUsage(
+    options: { days?: number; forceRefresh?: boolean } = {}
+  ): Promise<AnalyticsDatabaseUsageResponse> {
+    const headers = await getBearerHeaders();
+    const qs = new URLSearchParams();
+    if (options.days) qs.set("days", String(options.days));
+    if (options.forceRefresh) qs.set("refresh", "true");
+    const queryStr = qs.toString();
+    const url = `${API_BASE_URL}/analytics/database-usage${
+      queryStr ? `?${queryStr}` : ""
+    }`;
+    const res = await fetch(url, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+    return parseApiResponse<AnalyticsDatabaseUsageResponse>(
+      res,
+      "Không thể tải thống kê lưu lượng đọc/ghi/xóa dữ liệu."
     );
   },
 };
@@ -984,5 +1068,29 @@ export function buildDailyAnalyticsCsv(
     ...rows.map((r) => r.map((cell) => `"${String(cell)}"`).join(",")),
   ].join("\n");
 
+  return `\uFEFF${csvBody}`;
+}
+
+export function buildDatabaseUsageCsv(
+  usage: AnalyticsDatabaseUsageResponse
+): string {
+  const headers = [
+    "Mốc Thời Gian",
+    "Lượt Đọc",
+    "Lượt Ghi",
+    "Lượt Xóa",
+    "Tổng Thao Tác",
+  ];
+  const rows = usage.series.map((point) => [
+    point.Key,
+    point.Reads,
+    point.Writes,
+    point.Deletes,
+    point.TotalOps,
+  ]);
+  const csvBody = [
+    headers.join(","),
+    ...rows.map((r) => r.map((cell) => `"${String(cell)}"`).join(",")),
+  ].join("\n");
   return `\uFEFF${csvBody}`;
 }

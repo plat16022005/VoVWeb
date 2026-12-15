@@ -10,12 +10,17 @@ import {
 import AnalyticsDashboardContent from "./AnalyticsDashboardContent";
 import type { AnalyticsDashboardResponse } from "@/services/analytics.service";
 
-const { mockGetDashboard, mockRebuildAnalytics, mockGetPlayerDetail } =
-  vi.hoisted(() => ({
-    mockGetDashboard: vi.fn(),
-    mockRebuildAnalytics: vi.fn(),
-    mockGetPlayerDetail: vi.fn(),
-  }));
+const {
+  mockGetDashboard,
+  mockRebuildAnalytics,
+  mockGetPlayerDetail,
+  mockGetDatabaseUsage,
+} = vi.hoisted(() => ({
+  mockGetDashboard: vi.fn(),
+  mockRebuildAnalytics: vi.fn(),
+  mockGetPlayerDetail: vi.fn(),
+  mockGetDatabaseUsage: vi.fn(),
+}));
 
 vi.mock("@/services/audio.service", () => ({
   soundEngine: {
@@ -34,6 +39,7 @@ vi.mock("@/services/analytics.service", async () => {
       rebuildAnalytics: (...args: unknown[]) => mockRebuildAnalytics(...args),
       getPlayerAnalyticsDetail: (...args: unknown[]) =>
         mockGetPlayerDetail(...args),
+      getDatabaseUsage: (...args: unknown[]) => mockGetDatabaseUsage(...args),
     },
   };
 });
@@ -374,10 +380,32 @@ describe("AnalyticsDashboardContent", () => {
     mockGetDashboard.mockReset();
     mockRebuildAnalytics.mockReset();
     mockGetPlayerDetail.mockReset();
+    mockGetDatabaseUsage.mockReset();
   });
 
   it("hiển thị đầy đủ KPI, chuyển tab và không rò rỉ thuật ngữ nội bộ", async () => {
     mockGetDashboard.mockResolvedValue(MOCK_DASHBOARD);
+    mockGetDatabaseUsage.mockResolvedValue({
+      available: true,
+      statusCode: "OK",
+      message: null,
+      days: 7,
+      granularity: "day",
+      selectedDatabaseId: "",
+      selectedDatabaseName: "Tất Cả Cụm Dữ Liệu",
+      availableDatabases: [
+        { DatabaseId: "(default)", DisplayName: "Hệ Thống Chính" },
+      ],
+      today: { Reads: 100, Writes: 20, Deletes: 1, TotalOps: 121 },
+      periodTotal: { Reads: 500, Writes: 80, Deletes: 5, TotalOps: 585 },
+      dailyAverage: { Reads: 71, Writes: 11, Deletes: 1, TotalOps: 83 },
+      peakPoint: null,
+      dailyQuotaReference: { Reads: 50000, Writes: 20000, Deletes: 20000 },
+      series: [],
+      byDatabase: [],
+      fetchedAt: "2026-12-15T03:40:00.000Z",
+      cached: false,
+    });
 
     const { container } = render(
       <AnalyticsDashboardContent
@@ -399,6 +427,9 @@ describe("AnalyticsDashboardContent", () => {
     expect(screen.getByRole("button", { name: "Thời Gian Chơi" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hiệu Năng (FPS)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tổng Hợp Ngay" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Lưu Lượng Dữ Liệu" })
+    ).toBeTruthy();
 
     // Chuyển sang tab Máy Chủ & Meta Tướng
     fireEvent.click(screen.getByRole("button", { name: "Máy Chủ & Meta Tướng" }));
@@ -568,6 +599,9 @@ describe("AnalyticsDashboardContent", () => {
     ).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Tổng Hợp Ngay" })
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Lưu Lượng Dữ Liệu" })
     ).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Phân Khúc & Top 20" }));

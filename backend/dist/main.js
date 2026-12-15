@@ -1,30 +1,7 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
-function parseEnvFile(filePath) {
-    if (!fs.existsSync(filePath))
-        return {};
-    const result = {};
-    const content = fs.readFileSync(filePath, 'utf-8');
-    for (const rawLine of content.split(/\r?\n/)) {
-        const line = rawLine.trim();
-        if (!line || line.startsWith('#'))
-            continue;
-        const eqIndex = line.indexOf('=');
-        if (eqIndex <= 0)
-            continue;
-        const key = line.slice(0, eqIndex).trim();
-        let val = line.slice(eqIndex + 1).trim();
-        if ((val.startsWith('"') && val.endsWith('"')) ||
-            (val.startsWith("'") && val.endsWith("'"))) {
-            val = val.slice(1, -1);
-        }
-        if (key)
-            result[key] = val;
-    }
-    return result;
-}
+import { parseEnvFile } from './common/env/load-env.js';
 function loadEnvironmentVariables() {
     const cwd = process.cwd();
     const backendEnvPath = path.resolve(cwd, '.env');

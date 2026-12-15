@@ -25,6 +25,59 @@ export interface WebGameUploadTarget {
   contentEncoding?: "br" | "gzip";
 }
 
+export type WebGameLogAction =
+  | "CREATE_UPLOAD_SESSION"
+  | "ACTIVATE_BUILD"
+  | "HISTORICAL_BUILD";
+
+export type WebGameLogSource = "audit" | "history";
+
+export interface WebGameActivityLog {
+  id: string;
+  action: WebGameLogAction;
+  actionTitle: string;
+  buildId: string;
+  fileCount: number;
+  totalSizeBytes: number;
+  isActive: boolean;
+  hasIndexHtml?: boolean;
+  previousBuildId?: string;
+  source: WebGameLogSource;
+  details: string;
+  performedBy: string;
+  performedByName?: string;
+  timestamp: number;
+  createdAt: string;
+}
+
+export function getWebGameLogActionMeta(action: WebGameLogAction): {
+  label: string;
+  badgeClass: string;
+  dotClass: string;
+} {
+  switch (action) {
+    case "ACTIVATE_BUILD":
+      return {
+        label: "Phát Hành Mới",
+        badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+        dotClass: "bg-emerald-400",
+      };
+    case "CREATE_UPLOAD_SESSION":
+      return {
+        label: "Khởi Tạo Tải Lên",
+        badgeClass: "bg-[#3fe9d6]/15 text-[#3fe9d6] border-[#3fe9d6]/30",
+        dotClass: "bg-[#3fe9d6]",
+      };
+    case "HISTORICAL_BUILD":
+    default:
+      return {
+        label: "Lịch Sử Khôi Phục",
+        badgeClass: "bg-[#f5c767]/15 text-[#f5c767] border-[#f5c767]/30",
+        dotClass: "bg-[#f5c767]",
+      };
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await auth?.currentUser?.getIdToken();
   const response = await fetch(`${API_BASE_URL}/web-game${path}`, {
@@ -120,6 +173,15 @@ export const webGameService = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+
+  getLogs: (limit = 100, forceRefresh = false) => {
+    const safeLimit = Math.min(Math.max(1, Math.trunc(limit) || 100), 200);
+    const params = new URLSearchParams({ limit: String(safeLimit) });
+    if (forceRefresh) {
+      params.set("refresh", "true");
+    }
+    return request<WebGameActivityLog[]>(`/admin/logs?${params.toString()}`);
+  },
 
   uploadFile: async (target: WebGameUploadTarget, file: File) => {
     const response = await fetch(target.uploadUrl, {

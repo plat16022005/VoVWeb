@@ -14,13 +14,15 @@ import AnalyticsOverviewTab from "./AnalyticsOverviewTab";
 import AnalyticsFunnelRetentionTab from "./AnalyticsFunnelRetentionTab";
 import AnalyticsServerMetaTab from "./AnalyticsServerMetaTab";
 import AnalyticsSegmentsTopTab from "./AnalyticsSegmentsTopTab";
+import AnalyticsDatabaseUsageTab from "./AnalyticsDatabaseUsageTab";
 import PlayerAnalyticsDetailModal from "./PlayerAnalyticsDetailModal";
 
 export type AnalyticsSubTab =
   | "overview"
   | "funnel_retention"
   | "servers_meta"
-  | "segments_top";
+  | "segments_top"
+  | "database_usage";
 
 interface AnalyticsDashboardContentProps {
   portal: "admin" | "manager";
@@ -55,8 +57,11 @@ export default function AnalyticsDashboardContent({
     if (canViewRetention) {
       tabs.push({ key: "segments_top", label: "Phân Khúc & Top 20" });
     }
+    if (portal === "admin") {
+      tabs.push({ key: "database_usage", label: "Lưu Lượng Dữ Liệu" });
+    }
     return tabs;
-  }, [canViewOverview, canViewGameplay, canViewRetention]);
+  }, [canViewOverview, canViewGameplay, canViewRetention, portal]);
 
   const [selectedTab, setSelectedTab] = useState<AnalyticsSubTab>(
     () => availableTabs[0]?.key || "overview"
@@ -330,7 +335,9 @@ export default function AnalyticsDashboardContent({
       </div>
 
       {/* Body States */}
-      {loading ? (
+      {activeTab === "database_usage" && portal === "admin" ? (
+        <AnalyticsDatabaseUsageTab />
+      ) : loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((idx) => (
             <div

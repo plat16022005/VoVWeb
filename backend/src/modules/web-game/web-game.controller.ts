@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
 import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { WebGameService } from './web-game.service.js';
@@ -26,11 +26,13 @@ export class WebGameController {
     @Headers('authorization') authHeader: string | undefined,
     @Body() body: Record<string, unknown>,
   ) {
-    await this.firebase.authorizeOperator(authHeader, { adminOnly: true });
+    const operator = await this.firebase.authorizeOperator(authHeader, {
+      adminOnly: true,
+    });
     const files = Array.isArray(body.files)
       ? (body.files as Array<{ path: string; size: number }>)
       : [];
-    return this.webGame.createUploadSession(files);
+    return this.webGame.createUploadSession(operator, files);
   }
 
   @Post('admin/activate')
@@ -42,5 +44,20 @@ export class WebGameController {
       adminOnly: true,
     });
     return this.webGame.activateBuild(operator, body ?? {});
+  }
+
+  @Get('admin/logs')
+  async getLogs(
+    @Headers('authorization') authHeader: string | undefined,
+    @Query('limit') limit?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    const operator = await this.firebase.authorizeOperator(authHeader, {
+      adminOnly: true,
+    });
+    return this.webGame.getLogs(operator, {
+      limit: limit ? Number(limit) : 100,
+      forceRefresh: refresh === 'true' || refresh === '1',
+    });
   }
 }

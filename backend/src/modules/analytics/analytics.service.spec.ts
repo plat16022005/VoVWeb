@@ -7,6 +7,7 @@ import {
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { AuthenticatedOperator } from '../gacha/gacha.types.js';
 import { AnalyticsController } from './analytics.controller.js';
+import { AnalyticsDatabaseUsageService } from './analytics-database-usage.service.js';
 import {
   classifyLifecycleSegment,
   clampDays,
@@ -67,6 +68,10 @@ describe('Analytics Module', () => {
     authTokenForFirestore: 'sa-or-user-token',
   };
 
+  const databaseUsageMock = {
+    getDatabaseUsage: vi.fn(),
+  };
+
   beforeEach(() => {
     store = new Map();
     vi.clearAllMocks();
@@ -77,6 +82,7 @@ describe('Analytics Module', () => {
     controller = new AnalyticsController(
       service,
       firebaseMock as unknown as GachaFirebaseService,
+      databaseUsageMock as unknown as AnalyticsDatabaseUsageService,
     );
   });
 
@@ -551,6 +557,21 @@ describe('Analytics Module', () => {
             'analytics.retention.view',
           ],
         }),
+      );
+    });
+
+    it('endpoint database-usage bắt buộc quyền adminOnly', async () => {
+      firebaseMock.authorizeOperator.mockRejectedValueOnce(
+        new ForbiddenException('Admin only'),
+      );
+
+      await expect(
+        controller.getDatabaseUsage('Bearer mgr-token', '7', 'false'),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(firebaseMock.authorizeOperator).toHaveBeenCalledWith(
+        'Bearer mgr-token',
+        { adminOnly: true },
       );
     });
   });

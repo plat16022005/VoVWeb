@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import StarCanvas from "@/components/common/StarCanvas";
 import AdminSidebar from "@/components/admin/AdminSidebar";
+import WebGameLogsTable from "@/components/admin/logs/WebGameLogsTable";
 import {
   ActiveWebGameBuild,
   formatWebGameBytes,
@@ -21,6 +22,8 @@ export default function AdminWebGameView() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<"publish" | "logs">("publish");
+  const [logsRefreshKey, setLogsRefreshKey] = useState(0);
 
   useEffect(() => {
     const input = inputRef.current;
@@ -76,6 +79,7 @@ export default function AdminWebGameView() {
       const session = await webGameService.createUploadSession(
         fileEntries.map(({ file, path }) => ({ path, size: file.size }))
       );
+      setLogsRefreshKey((prev) => prev + 1);
       const filesByPath = new Map(fileEntries.map((entry) => [entry.path, entry.file]));
       let nextIndex = 0;
       let completed = 0;
@@ -103,6 +107,7 @@ export default function AdminWebGameView() {
       });
       setActiveBuild(activated);
       setSelectedFiles([]);
+      setLogsRefreshKey((prev) => prev + 1);
       setStatus("Đã cập nhật bản game trên trang chơi.");
       if (inputRef.current) inputRef.current.value = "";
     } catch (reason) {
@@ -130,10 +135,38 @@ export default function AdminWebGameView() {
         <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-[#3fe9d6]">Quản trị game web</p>
         <h1 className="mt-2 text-2xl font-bold text-white">Bản game Unity WebGL</h1>
         <p className="mt-2 max-w-3xl text-sm text-slate-400">
-          Tải nguyên thư mục build để giữ lại trang khởi chạy, cấu hình Firebase, thư mục Build và StreamingAssets.
+          Tải nguyên thư mục build để giữ lại trang khởi chạy, cấu hình đăng nhập, thư mục Build và StreamingAssets.
         </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("publish")}
+            className={`px-4 py-2 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer ${
+              activeSubTab === "publish"
+                ? "bg-[#3fe9d6] text-[#050716] border-[#3fe9d6]"
+                : "bg-white/5 text-slate-300 border-white/10 hover:border-[#3fe9d6]/40 hover:text-white"
+            }`}
+          >
+            Phát Hành Bản Build
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("logs")}
+            className={`px-4 py-2 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer ${
+              activeSubTab === "logs"
+                ? "bg-[#f5c767] text-[#050716] border-[#f5c767]"
+                : "bg-white/5 text-slate-300 border-white/10 hover:border-[#f5c767]/40 hover:text-white"
+            }`}
+          >
+            Nhật Ký Tải Lên &amp; Lịch Sử
+          </button>
+        </div>
       </header>
 
+      {activeSubTab === "logs" ? (
+        <WebGameLogsTable refreshTrigger={logsRefreshKey} />
+      ) : (
       <section className="grid gap-5 lg:grid-cols-[1fr_0.9fr]">
         <div className="rounded-2xl border border-white/10 bg-[#090d24]/80 p-6">
           <h2 className="text-lg font-semibold text-white">Tải bản build mới</h2>
@@ -183,6 +216,7 @@ export default function AdminWebGameView() {
           )}
         </div>
       </section>
+      )}
         </main>
       </div>
     </div>

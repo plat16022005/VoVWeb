@@ -61,6 +61,15 @@ export interface WebGameUploadFileResult {
   contentEncoding?: 'br' | 'gzip';
 }
 
+export interface WebGameStoredBuildSummary {
+  buildId: string;
+  uploadedAt: string;
+  timestamp: number;
+  fileCount: number;
+  totalSizeBytes: number;
+  hasIndexHtml: boolean;
+}
+
 export interface DeleteR2ObjectsResult {
   deletedKeys: string[];
   failedKeys: string[];
@@ -150,6 +159,48 @@ function isSafeItemObjectKey(key: string): boolean {
     return false;
   }
   return SAFE_ITEM_KEY_REGEX.test(key);
+}
+
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+function extractXmlTag(block: string, tagName: string): string {
+  const match = block.match(new RegExp(`<${tagName}>([\\s\\S]*?)</${tagName}>`));
+  return match ? decodeXmlEntities(match[1].trim()) : '';
+}
+
+function parseListObjectsV2Xml(xml: string): {
+  items: Array<{ key: string; size: number; lastModifiedMs: number }>;
+  isTruncated: boolean;
+  nextContinuationToken: string;
+} {
+  const items: Array<{ key: string; size: number; lastModifiedMs: number }> = [];
+  const contentsRegex = /<Contents>([\s\S]*?)<\/Contents>/g;
+  let match: RegExpExecArray | null = contentsRegex.exec(xml);
+  while (match !== null) {
+    const block = match[1];
+    const key = extractXmlTag(block, 'Key');
+    const size = Number(extractXmlTag(block, 'Size') || 0);
+    const lastModifiedStr = extractXmlTag(block, 'LastModified');
+    const parsedMs = lastModifiedStr ? Date.parse(lastModifiedStr) : Number.NaN;
+    if (key) {
+      items.push({
+        key,
+        size: Number.isFinite(size) && size >= 0 ? size : 0,
+        lastModifiedMs: Number.isFinite(parsedMs) ? parsedMs : 0,
+      });
+    }
+    match = contentsRegex.exec(xml);
+  }
+  const isTruncated = extractXmlTag(xml, 'IsTruncated').toLowerCase() === 'true';
+  const nextContinuationToken = extractXmlTag(xml, 'NextContinuationToken');
+  return { items, isTruncated, nextContinuationToken };
 }
 
 @Injectable()
@@ -352,6 +403,142 @@ export class GachaR2Service {
     if (response.status === 404) return null;
     if (!response.ok) throw new InternalServerErrorException('Không thể tải cấu hình bản build game.');
     return (await response.json()) as Record<string, unknown>;
+  }
+
+  async listWebGameBuilds(): Promise<WebGameStoredBuildSummary[]> {
+    const config = this.getConfig();
+    const host = `${config.accountId}.r2.cloudflarestorage.com`;
+    const canonicalUri = `/${encodeRfc3986(config.bucketName)}`;
+    const region = 'auto';
+    const service = 's3';
+
+    const byBuildId = new Map<
+      string,
+      {
+        fileCount: number;
+        totalSizeBytes: number;
+        hasIndexHtml: boolean;
+        lastModifiedMs: number;
+      }
+    >();
+
+    let continuationToken = '';
+    const maxPages = 30;
+    for (let page = 0; page < maxPages; page++) {
+      const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
+      const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+
+      const queryEntries: [string, string][] = [
+        ['list-type', '2'],
+        ['max-keys', '1000'],
+        ['prefix', 'web-game/'],
+      ];
+      if (continuationToken) {
+        queryEntries.push(['continuation-token', continuationToken]);
+      }
+
+      const encodedPairs = queryEntries
+        .map(([k, v]) => [encodeRfc3986(k), encodeRfc3986(v)] as [string, string])
+        .sort(([a], [b]) => a.localeCompare(b));
+      const canonicalQueryString = encodedPairs
+        .map(([k, v]) => `${k}=${v}`)
+        .join('&');
+
+      const canonicalHeaders =
+        `host:${host}\n` +
+        `x-amz-content-sha256:${EMPTY_SHA256_HEX}\n` +
+        `x-amz-date:${amzDate}\n`;
+      const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+      const canonicalRequest = [
+        'GET',
+        canonicalUri,
+        canonicalQueryString,
+        canonicalHeaders,
+        signedHeaders,
+        EMPTY_SHA256_HEX,
+      ].join('\n');
+      const stringToSign = [
+        'AWS4-HMAC-SHA256',
+        amzDate,
+        credentialScope,
+        sha256Hex(canonicalRequest),
+      ].join('\n');
+      const signature = createHmac(
+        'sha256',
+        deriveSigningKey(config.secretAccessKey, dateStamp, region, service),
+      )
+        .update(stringToSign)
+        .digest('hex');
+      const authorization =
+        `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, ` +
+        `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+      const response = await fetch(
+        `https://${host}${canonicalUri}?${canonicalQueryString}`,
+        {
+          method: 'GET',
+          headers: {
+            'x-amz-content-sha256': EMPTY_SHA256_HEX,
+            'x-amz-date': amzDate,
+            Authorization: authorization,
+          },
+        },
+      );
+      if (!response.ok) {
+        throw new InternalServerErrorException(
+          `Không thể đọc danh sách bản build (R2 ${response.status}).`,
+        );
+      }
+
+      const xml = await response.text();
+      const parsed = parseListObjectsV2Xml(xml);
+      for (const item of parsed.items) {
+        const match = item.key.match(/^web-game\/(\d{13}_[a-f0-9]{12})\/(.+)$/);
+        if (!match) continue;
+        const buildId = match[1];
+        const relPath = match[2];
+        const existing = byBuildId.get(buildId) ?? {
+          fileCount: 0,
+          totalSizeBytes: 0,
+          hasIndexHtml: false,
+          lastModifiedMs: 0,
+        };
+        existing.fileCount += 1;
+        existing.totalSizeBytes += item.size;
+        if (relPath === 'index.html') {
+          existing.hasIndexHtml = true;
+        }
+        if (item.lastModifiedMs > existing.lastModifiedMs) {
+          existing.lastModifiedMs = item.lastModifiedMs;
+        }
+        byBuildId.set(buildId, existing);
+      }
+
+      if (!parsed.isTruncated || !parsed.nextContinuationToken) {
+        break;
+      }
+      continuationToken = parsed.nextContinuationToken;
+    }
+
+    const builds: WebGameStoredBuildSummary[] = [];
+    for (const [buildId, stats] of byBuildId.entries()) {
+      const parsedBuildTs = Number(buildId.slice(0, 13));
+      const timestamp =
+        Number.isFinite(parsedBuildTs) && parsedBuildTs > 0
+          ? parsedBuildTs
+          : stats.lastModifiedMs;
+      builds.push({
+        buildId,
+        uploadedAt: timestamp > 0 ? new Date(timestamp).toISOString() : '',
+        timestamp,
+        fileCount: stats.fileCount,
+        totalSizeBytes: stats.totalSizeBytes,
+        hasIndexHtml: stats.hasIndexHtml,
+      });
+    }
+
+    builds.sort((a, b) => b.timestamp - a.timestamp);
+    return builds;
   }
 
   private validateWebGamePath(rawPath: string): string {

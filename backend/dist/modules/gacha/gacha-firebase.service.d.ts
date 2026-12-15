@@ -40,11 +40,13 @@ export declare class GachaFirebaseService {
     private cachedCerts;
     private certsExpiresAt;
     private cachedServiceAccountToken;
+    private readonly cachedScopedTokens;
     get projectId(): string;
     private normalizeDatabaseId;
     private getDocumentsBaseUrl;
     private getServiceAccountCreds;
     private getServiceAccountAccessToken;
+    getServiceAccountAccessTokenForScope(scope: string): Promise<string | null>;
     private getGooglePublicCerts;
     verifyFirebaseIdToken(authHeader?: string): Promise<{
         uid: string;

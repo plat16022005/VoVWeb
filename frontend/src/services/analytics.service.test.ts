@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   analyticsService,
   buildDailyAnalyticsCsv,
+  buildDatabaseUsageCsv,
   findBiggestFunnelDropoff,
   formatCompactNumber,
   formatDurationMinutes,
@@ -223,5 +224,62 @@ describe("analytics.service", () => {
       expect.stringContaining("/analytics/players/u-1?serverId=server-1"),
       expect.objectContaining({ method: "GET" })
     );
+  });
+
+  it("gọi endpoint /analytics/database-usage và xuất CSV lưu lượng chuẩn UTF-8 BOM", async () => {
+    const mockUsagePayload = {
+      available: true,
+      statusCode: "OK" as const,
+      message: null,
+      days: 7,
+      granularity: "day" as const,
+      today: { Reads: 1200, Writes: 300, Deletes: 15, TotalOps: 1515 },
+      periodTotal: { Reads: 8000, Writes: 2100, Deletes: 90, TotalOps: 10190 },
+      dailyAverage: { Reads: 1143, Writes: 300, Deletes: 13, TotalOps: 1456 },
+      peakPoint: {
+        Key: "2026-12-15",
+        Label: "15/12",
+        Reads: 1200,
+        Writes: 300,
+        Deletes: 15,
+        TotalOps: 1515,
+      },
+      dailyQuotaReference: { Reads: 50000, Writes: 20000, Deletes: 20000 },
+      series: [
+        {
+          Key: "2026-12-15",
+          Label: "15/12",
+          Reads: 1200,
+          Writes: 300,
+          Deletes: 15,
+          TotalOps: 1515,
+        },
+      ],
+      byDatabase: [],
+      fetchedAt: "2026-12-15T03:00:00.000Z",
+      cached: false,
+    };
+
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      text: async () => JSON.stringify(mockUsagePayload),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await analyticsService.getDatabaseUsage({
+      days: 14,
+      forceRefresh: true,
+    });
+    expect(res.today.Reads).toBe(1200);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/analytics/database-usage?days=14&refresh=true"),
+      expect.objectContaining({ method: "GET" })
+    );
+
+    const csv = buildDatabaseUsageCsv(mockUsagePayload);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("Lượt Đọc");
+    expect(csv).toContain('"2026-12-15"');
+    expect(csv).toContain('"1515"');
   });
 });
