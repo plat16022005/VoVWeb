@@ -66,4 +66,17 @@ describe("authRateLimit", () => {
       checkAuthActionRateLimit("register", "d@veyra.io")
     ).rejects.toThrow(/quá nhiều lần/i);
   });
+
+  it("áp dụng rate-limit fallback cho change_password sau 5 lượt liên tiếp", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error("ECONNREFUSED"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (let i = 0; i < 5; i++) {
+      await checkAuthActionRateLimit("change_password", "user@veyra.io");
+    }
+
+    await expect(
+      checkAuthActionRateLimit("change_password", "user@veyra.io")
+    ).rejects.toThrow(/đổi mật khẩu quá nhiều lần/i);
+  });
 });

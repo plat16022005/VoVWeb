@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { GachaR2Service } from '../gacha/gacha-r2.service.js';
 import type { AuthenticatedOperator } from '../gacha/gacha.types.js';
@@ -32,10 +32,25 @@ describe('WebGameService & WebGameController', () => {
       }),
       getActiveWebGameBuild: vi.fn().mockResolvedValue(null),
       listWebGameBuilds: vi.fn().mockResolvedValue([]),
+      createTrailerVideoPresignUrl: vi.fn().mockReturnValue({
+        uploadUrl: 'https://r2.test/put-trailer',
+        publicUrl: 'https://cdn.test/trailers/trailer_1.mp4',
+        key: 'trailers/trailer_1.mp4',
+        contentType: 'video/mp4',
+        expiresInSeconds: 900,
+      }),
+      deleteTrailerObjectByUrl: vi.fn().mockResolvedValue(true),
     };
 
     const firebase = {
       authorizeOperator: vi.fn().mockResolvedValue(adminOperator),
+      getDocument: vi.fn().mockResolvedValue(null),
+      commitWrites: vi.fn().mockResolvedValue(undefined),
+      fullDocumentName: vi.fn(
+        (docPath: string) =>
+          `projects/valkyria-of-verya/databases/(default)/documents/${docPath}`,
+      ),
+      objectToFields: vi.fn((obj: Record<string, unknown>) => obj),
       createDocument: vi.fn().mockResolvedValue({ name: 'Logs/WebGame/Activities/log_1' }),
       runQuery: vi.fn().mockResolvedValue([]),
       extractDocId: vi.fn((name: string) => name.split('/').pop() || ''),
@@ -230,7 +245,7 @@ describe('WebGameService & WebGameController', () => {
     expect(logs[0].action).toBe('ACTIVATE_BUILD');
   });
 
-  it('WebGameController ép quyền adminOnly trên upload-session, activate và logs', async () => {
+  it('WebGameController ép quyền adminOnly trên upload-session, activate, logs, release-config và trailer-upload-url', async () => {
     const { firebase, controller } = createMocks();
     firebase.authorizeOperator.mockRejectedValue(new ForbiddenException('Denied'));
 
@@ -243,10 +258,94 @@ describe('WebGameService & WebGameController', () => {
     await expect(
       controller.getLogs('Bearer t', '50', 'true'),
     ).rejects.toThrow(ForbiddenException);
+    await expect(
+      controller.updateReleaseConfig('Bearer t', {}),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      controller.createTrailerUploadUrl('Bearer t', {}),
+    ).rejects.toThrow(ForbiddenException);
 
-    expect(firebase.authorizeOperator).toHaveBeenCalledTimes(3);
+    expect(firebase.authorizeOperator).toHaveBeenCalledTimes(5);
     for (const call of firebase.authorizeOperator.mock.calls) {
       expect(call[1]).toEqual({ adminOnly: true });
     }
+  });
+
+  it('đọc và cập nhật link tải PC/Android & Trailer từ SystemConfig/gameInfo, xóa video cũ khi thay mới và ghi Audit Log', async () => {
+    const { r2, firebase, service } = createMocks();
+
+    // 1. Trả về mặc định nếu SystemConfig/gameInfo chưa tồn tại
+    const defaults = await service.getReleaseConfig();
+    expect(defaults.gameTitle).toBe('Valkyria of Veyra');
+    expect(defaults.downloadPcUrl).toBe('');
+
+    // 2. Đọc config đã lưu có sẵn trailer cũ
+    firebase.getDocument.mockResolvedValueOnce({
+      name: 'SystemConfig/gameInfo',
+      data: {
+        currentVersion: 'v1.0.5',
+        downloadPcUrl: 'https://cdn.test/pc-v1.exe',
+        trailerUrl: 'https://cdn.test/trailers/old.mp4',
+      },
+    });
+    const loaded = await service.getReleaseConfig(true);
+    expect(loaded.currentVersion).toBe('v1.0.5');
+    expect(loaded.downloadPcUrl).toBe('https://cdn.test/pc-v1.exe');
+
+    // 3. Từ chối URL độc hại
+    await expect(
+      service.updateReleaseConfig(adminOperator, {
+        downloadPcUrl: 'javascript:alert(1)',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    // 4. Cập nhật link tải PC, Android & Trailer mới
+    firebase.getDocument.mockResolvedValueOnce({
+      name: 'SystemConfig/gameInfo',
+      data: {
+        trailerUrl: 'https://cdn.test/trailers/old.mp4',
+      },
+    });
+    const updated = await service.updateReleaseConfig(adminOperator, {
+      currentVersion: 'v1.0.6',
+      downloadPcUrl: 'https://cdn.test/VoV-PC-v1.0.6.exe',
+      downloadAndroidUrl: 'https://cdn.test/VoV-Android-v1.0.6.apk',
+      trailerUrl: 'https://cdn.test/trailers/new.mp4',
+      trailerTitle: 'Trailer Phiên Bản 1.0.6',
+    });
+
+    expect(updated.downloadPcUrl).toBe('https://cdn.test/VoV-PC-v1.0.6.exe');
+    expect(updated.downloadAndroidUrl).toBe(
+      'https://cdn.test/VoV-Android-v1.0.6.apk',
+    );
+    expect(updated.trailerUrl).toBe('https://cdn.test/trailers/new.mp4');
+    expect(firebase.commitWrites).toHaveBeenCalledTimes(1);
+    expect(r2.deleteTrailerObjectByUrl).toHaveBeenCalledWith(
+      'https://cdn.test/trailers/old.mp4',
+    );
+    expect(firebase.createDocument).toHaveBeenCalledWith(
+      'Logs/WebGame/Activities',
+      null,
+      expect.objectContaining({
+        action: 'UPDATE_RELEASE_CONFIG',
+        performedBy: 'admin@veyra.io',
+      }),
+      'admin-token',
+    );
+  });
+
+  it('cấp link upload video trailer qua R2', () => {
+    const { r2, service } = createMocks();
+    const res = service.createTrailerUploadUrl({
+      fileName: 'pv.mp4',
+      contentType: 'video/mp4',
+      fileSize: 2048000,
+    });
+    expect(r2.createTrailerVideoPresignUrl).toHaveBeenCalledWith({
+      fileName: 'pv.mp4',
+      contentType: 'video/mp4',
+      fileSize: 2048000,
+    });
+    expect(res.publicUrl).toBe('https://cdn.test/trailers/trailer_1.mp4');
   });
 });

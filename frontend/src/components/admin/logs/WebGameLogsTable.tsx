@@ -199,6 +199,7 @@ export default function WebGameLogsTable({
     { id: "ALL", label: "Tất cả" },
     { id: "ACTIVATE_BUILD", label: "Phát Hành Mới" },
     { id: "CREATE_UPLOAD_SESSION", label: "Khởi Tạo Tải Lên" },
+    { id: "UPDATE_RELEASE_CONFIG", label: "Link Tải & Trailer" },
     { id: "HISTORICAL_BUILD", label: "Lịch Sử Cũ Khôi Phục" },
   ];
 

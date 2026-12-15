@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Put, Query } from '@nestjs/common';
 import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import { WebGameService } from './web-game.service.js';
@@ -13,6 +13,37 @@ export class WebGameController {
   @Get('active')
   async getActiveBuild() {
     return (await this.webGame.getActiveBuild()) ?? { available: false };
+  }
+
+  @Get('release-config')
+  async getReleaseConfig() {
+    return this.webGame.getReleaseConfig();
+  }
+
+  @Put('admin/release-config')
+  async updateReleaseConfig(
+    @Headers('authorization') authHeader: string | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const operator = await this.firebase.authorizeOperator(authHeader, {
+      adminOnly: true,
+    });
+    return this.webGame.updateReleaseConfig(operator, body ?? {});
+  }
+
+  @Post('admin/trailer-upload-url')
+  @RateLimit({
+    name: 'web-game-trailer-upload',
+    limit: 10,
+    windowSeconds: 600,
+    keyBy: 'user-or-ip',
+  })
+  async createTrailerUploadUrl(
+    @Headers('authorization') authHeader: string | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    await this.firebase.authorizeOperator(authHeader, { adminOnly: true });
+    return this.webGame.createTrailerUploadUrl(body ?? {});
   }
 
   @Post('admin/upload-session')

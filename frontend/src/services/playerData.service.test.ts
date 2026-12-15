@@ -6,6 +6,8 @@ import {
   formatCompactCurrency,
   formatSignedDelta,
   getHeroQualityMeta,
+  getItemRarityMeta,
+  getItemTypeLabel,
   getPlayerActivityActionLabel,
   getPlayerActivityCategoryMeta,
 } from "./playerData.service";
@@ -67,5 +69,16 @@ describe("Player Profile, Hero Quality & Wallet Helpers (playerData.service)", (
     expect(formatSignedDelta(1500)).toBe("+1.500");
     expect(formatSignedDelta(-2700)).toBe("-2.700");
     expect(formatSignedDelta(0)).toBe("0");
+  });
+
+  it("getItemRarityMeta và getItemTypeLabel trả về nhãn tiếng Việt chuẩn xác", () => {
+    expect(getItemRarityMeta(4).label).toBe("Vàng");
+    expect(getItemRarityMeta(3).label).toBe("Tím");
+    expect(getItemRarityMeta(99).label).toBe("Thường");
+
+    expect(getItemTypeLabel(0)).toBe("Tiêu hao");
+    expect(getItemTypeLabel(2)).toBe("Trang bị");
+    expect(getItemTypeLabel(4)).toBe("Vé triệu hồi");
+    expect(getItemTypeLabel(99)).toBe("Vật phẩm");
   });
 });

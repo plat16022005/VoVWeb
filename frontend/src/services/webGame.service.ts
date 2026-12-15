@@ -28,9 +28,37 @@ export interface WebGameUploadTarget {
 export type WebGameLogAction =
   | "CREATE_UPLOAD_SESSION"
   | "ACTIVATE_BUILD"
-  | "HISTORICAL_BUILD";
+  | "HISTORICAL_BUILD"
+  | "UPDATE_RELEASE_CONFIG";
 
 export type WebGameLogSource = "audit" | "history";
+
+export interface GameReleaseConfig {
+  gameTitle: string;
+  slogan: string;
+  currentVersion: string;
+  unityBuild: string;
+  forceUpdate: boolean;
+  downloadPcUrl: string;
+  downloadAndroidUrl: string;
+  downloadIosUrl: string;
+  trailerUrl: string;
+  trailerTitle: string;
+  trailerDescription: string;
+  discordUrl: string;
+  facebookUrl: string;
+  youtubeUrl: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface TrailerVideoPresignResult {
+  uploadUrl: string;
+  publicUrl: string;
+  key: string;
+  contentType: string;
+  expiresInSeconds: number;
+}
 
 export interface WebGameActivityLog {
   id: string;
@@ -67,6 +95,12 @@ export function getWebGameLogActionMeta(action: WebGameLogAction): {
         label: "Khởi Tạo Tải Lên",
         badgeClass: "bg-[#3fe9d6]/15 text-[#3fe9d6] border-[#3fe9d6]/30",
         dotClass: "bg-[#3fe9d6]",
+      };
+    case "UPDATE_RELEASE_CONFIG":
+      return {
+        label: "Cập Nhật Phát Hành",
+        badgeClass: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+        dotClass: "bg-sky-400",
       };
     case "HISTORICAL_BUILD":
     default:
@@ -150,8 +184,118 @@ export function formatWebGameBytes(bytes: number): string {
   return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
 }
 
+export function isSafeHttpUrl(url: string | null | undefined): boolean {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function getYouTubeEmbedUrl(url: string | null | undefined): string | null {
+  if (!isSafeHttpUrl(url)) return null;
+  try {
+    const parsed = new URL(String(url).trim());
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    let videoId = "";
+    if (host === "youtu.be") {
+      videoId = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    } else if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+      if (parsed.pathname === "/watch") {
+        videoId = parsed.searchParams.get("v") || "";
+      } else if (parsed.pathname.startsWith("/embed/")) {
+        videoId = parsed.pathname.slice("/embed/".length).split("/")[0] || "";
+      } else if (parsed.pathname.startsWith("/shorts/")) {
+        videoId = parsed.pathname.slice("/shorts/".length).split("/")[0] || "";
+      }
+    }
+    if (!/^[a-zA-Z0-9_-]{6,32}$/.test(videoId)) return null;
+    return `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`;
+  } catch {
+    return null;
+  }
+}
+
 export const webGameService = {
   getActiveBuild: () => request<ActiveWebGameBuild>("/active"),
+
+  getReleaseConfig: async (): Promise<GameReleaseConfig> => {
+    const response = await fetch(`${API_BASE_URL}/web-game/release-config`, {
+      method: "GET",
+      cache: "no-store",
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        typeof data?.message === "string"
+          ? data.message
+          : `Không thể tải cấu hình phát hành game (${response.status}).`
+      );
+    }
+    return data as GameReleaseConfig;
+  },
+
+  updateReleaseConfig: (payload: Partial<GameReleaseConfig>) =>
+    request<GameReleaseConfig>("/admin/release-config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  createTrailerUploadUrl: (input: {
+    fileName: string;
+    contentType: string;
+    fileSize: number;
+  }) =>
+    request<TrailerVideoPresignResult>("/admin/trailer-upload-url", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  uploadTrailerFile: (
+    uploadUrl: string,
+    file: File,
+    onProgress?: (pct: number) => void
+  ): Promise<void> => {
+    if (typeof XMLHttpRequest === "undefined") {
+      return fetch(uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type || "video/mp4" },
+        body: file,
+      }).then((res) => {
+        if (!res.ok) {
+          throw new Error(`Tải video trailer thất bại (HTTP ${res.status}).`);
+        }
+        onProgress?.(100);
+      });
+    }
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", uploadUrl, true);
+      xhr.setRequestHeader("Content-Type", file.type || "video/mp4");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress?.(100);
+          resolve();
+        } else {
+          reject(new Error(`Tải video trailer thất bại (HTTP ${xhr.status}).`));
+        }
+      };
+      xhr.onerror = () => {
+        reject(new Error("Kết nối tải lên video trailer bị gián đoạn."));
+      };
+      xhr.send(file);
+    });
+  },
 
   createUploadSession: (files: WebGameUploadFile[]) =>
     request<{

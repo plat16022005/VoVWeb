@@ -8,6 +8,9 @@ import {
   signInWithPopup,
   signOut,
   sendPasswordResetEmail,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
   onAuthStateChanged,
   type User,
 } from "firebase/auth";
@@ -121,12 +124,41 @@ export interface AuthUser {
   avatarUrl?: string;
   level: number;
   role?: UserRole;
+  provider?: "Email" | "Google" | "Guest";
+  hasPasswordProvider?: boolean;
   status?: "active" | "banned" | "pending";
   isBanned?: boolean;
   createdAt?: string;
   lastLogin?: string;
   permissionGroups?: string[];
   permissions?: string[];
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}
+
+export function validatePasswordChangeInput(
+  input: ChangePasswordInput
+): string | null {
+  if (!input.currentPassword) {
+    return "Vui lòng nhập mật khẩu hiện tại.";
+  }
+  if (!input.newPassword || input.newPassword.length < 6) {
+    return "Mật khẩu mới phải có tối thiểu 6 ký tự.";
+  }
+  if (input.newPassword.length > 128) {
+    return "Mật khẩu mới không được vượt quá 128 ký tự.";
+  }
+  if (input.newPassword === input.currentPassword) {
+    return "Mật khẩu mới phải khác mật khẩu hiện tại.";
+  }
+  if (input.newPassword !== input.confirmNewPassword) {
+    return "Xác nhận mật khẩu mới không trùng khớp.";
+  }
+  return null;
 }
 
 const AUTH_CACHE_KEY = "vov_auth_commander";
@@ -164,6 +196,14 @@ function ensureGlobalAuthInit() {
       let lastLogin: string | undefined = undefined;
       let isBanned = false;
       let status: "active" | "banned" | "pending" = "active";
+      let provider: "Email" | "Google" | "Guest" = firebaseUser.isAnonymous
+        ? "Guest"
+        : firebaseUser.providerData.some((p) => p.providerId === "google.com")
+        ? "Google"
+        : "Email";
+      const hasPasswordProvider = firebaseUser.providerData.some(
+        (p) => p.providerId === "password"
+      );
       let permissionGroups: string[] = [];
       let permissions: string[] = [];
 
@@ -185,6 +225,9 @@ function ensureGlobalAuthInit() {
             if (data.Role) role = normalizeRole(data.Role);
             if (data.CreatedAt) createdAt = data.CreatedAt;
             if (data.LastLogin) lastLogin = data.LastLogin;
+            if (data.Provider === "Email" || data.Provider === "Google" || data.Provider === "Guest") {
+              provider = data.Provider;
+            }
 
             // Tự động đồng bộ Firebase Auth Custom Claim (role: 'admin' | 'manager') qua trigger onUserRoleChanged
             // để Cloud Functions & các cụm máy chủ (server-1, server-2...) nhận diện đúng token của Admin/Manager
@@ -258,6 +301,8 @@ function ensureGlobalAuthInit() {
         email: firebaseUser.email || "",
         level: 1,
         role,
+        provider,
+        hasPasswordProvider,
         status,
         isBanned: false,
         createdAt,
@@ -526,6 +571,8 @@ export const authService = {
         email: credential.user.email || data.email,
         level: 1,
         role: normalizeRole(firestoreUser?.Role),
+        provider: "Email",
+        hasPasswordProvider: true,
         status: firestoreUser?.Status || "active",
         isBanned: firestoreUser?.IsBanned || false,
         createdAt: firestoreUser?.CreatedAt,
@@ -615,6 +662,10 @@ export const authService = {
         email: credential.user.email || data.email,
         level: 1,
         role: userRole,
+        provider: firestoreUser?.Provider || "Email",
+        hasPasswordProvider: credential.user.providerData.some(
+          (p) => p.providerId === "password"
+        ),
         status: firestoreUser?.Status || "active",
         isBanned: false,
         createdAt: firestoreUser?.CreatedAt,
@@ -714,6 +765,10 @@ export const authService = {
         email: credential.user.email || "",
         level: 1,
         role: userRole,
+        provider: firestoreUser?.Provider || "Google",
+        hasPasswordProvider: credential.user.providerData.some(
+          (p) => p.providerId === "password"
+        ),
         status: firestoreUser?.Status || "active",
         isBanned: false,
         createdAt: firestoreUser?.CreatedAt,
@@ -778,6 +833,8 @@ export const authService = {
       email: "",
       level: 1,
       role: "Player",
+      provider: "Guest",
+      hasPasswordProvider: false,
       status: "active",
       isBanned: false,
       createdAt: now,
@@ -806,6 +863,74 @@ export const authService = {
     } catch (err: unknown) {
       const error = err as { code?: string; message?: string };
       throw new Error(this.getErrorMessage(error.code || "", error.message || "Không thể gửi email khôi phục."));
+    }
+  },
+
+  hasPasswordProvider(): boolean {
+    const user = auth?.currentUser;
+    if (user) {
+      return user.providerData.some((p) => p.providerId === "password");
+    }
+    return Boolean(inMemoryUser?.hasPasswordProvider);
+  },
+
+  // 4b. Đổi mật khẩu bằng cách xác thực lại mật khẩu hiện tại trước khi cập nhật mật khẩu mới
+  async changePassword(input: ChangePasswordInput): Promise<string> {
+    const validationErr = validatePasswordChangeInput(input);
+    if (validationErr) {
+      throw new Error(validationErr);
+    }
+
+    if (!auth || !isFirebaseConfigured) {
+      throw new Error("Hệ thống xác thực hiện chưa sẵn sàng.");
+    }
+
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+    }
+
+    const email = user.email?.trim() || "";
+    const supportsPassword = user.providerData.some(
+      (p) => p.providerId === "password"
+    );
+    if (!email || !supportsPassword) {
+      throw new Error(
+        "Tài khoản đăng nhập qua Google hoặc Khách không sử dụng mật khẩu riêng để đổi tại đây."
+      );
+    }
+
+    await checkAuthActionRateLimit("change_password", email);
+
+    try {
+      const credential = EmailAuthProvider.credential(
+        email,
+        input.currentPassword
+      );
+      await reauthenticateWithCredential(user, credential);
+      await updatePassword(user, input.newPassword);
+      return "Đổi mật khẩu thành công! Mật khẩu mới đã được áp dụng cho tài khoản của bạn.";
+    } catch (err: unknown) {
+      const error = err as { code?: string; message?: string };
+      switch (error.code) {
+        case "auth/wrong-password":
+        case "auth/invalid-credential":
+          throw new Error("Mật khẩu hiện tại không chính xác.");
+        case "auth/weak-password":
+          throw new Error("Mật khẩu mới quá yếu (yêu cầu tối thiểu 6 ký tự).");
+        case "auth/requires-recent-login":
+          throw new Error(
+            "Phiên đăng nhập đã quá lâu. Vui lòng đăng xuất và đăng nhập lại rồi thử lại."
+          );
+        case "auth/too-many-requests":
+          throw new Error(
+            "Bạn thao tác quá nhiều lần liên tiếp. Vui lòng chờ ít phút rồi thử lại."
+          );
+        default:
+          throw new Error(
+            error.message || "Không thể đổi mật khẩu lúc này. Vui lòng thử lại sau."
+          );
+      }
     }
   },
 

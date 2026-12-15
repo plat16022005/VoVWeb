@@ -5,7 +5,8 @@ export type AuthRateLimitAction =
   | "register"
   | "guest"
   | "login"
-  | "forgot_password";
+  | "forgot_password"
+  | "change_password";
 
 const CLIENT_FALLBACK_RULES: Record<
   AuthRateLimitAction,
@@ -34,6 +35,12 @@ const CLIENT_FALLBACK_RULES: Record<
     windowMs: 15 * 60 * 1000,
     message:
       "Bạn đã yêu cầu khôi phục mật khẩu quá nhiều lần. Vui lòng chờ ít phút.",
+  },
+  change_password: {
+    limit: 5,
+    windowMs: 15 * 60 * 1000,
+    message:
+      "Bạn đã thử đổi mật khẩu quá nhiều lần liên tiếp. Vui lòng chờ ít phút rồi thử lại.",
   },
 };
 

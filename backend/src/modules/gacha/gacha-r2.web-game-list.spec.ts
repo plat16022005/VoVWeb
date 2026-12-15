@@ -1,4 +1,7 @@
-import { InternalServerErrorException } from '@nestjs/common';
+import {
+  BadRequestException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { GachaR2Service } from './gacha-r2.service.js';
 
 describe('GachaR2Service.listWebGameBuilds', () => {
@@ -109,6 +112,53 @@ describe('GachaR2Service.listWebGameBuilds', () => {
     const service = new GachaR2Service();
     await expect(service.listWebGameBuilds()).rejects.toThrow(
       InternalServerErrorException,
+    );
+  });
+
+  it('tạo presign URL cho video trailer (MP4/WebM/MOV), từ chối file sai định dạng/quá 300MB và xóa trailer cũ an toàn', async () => {
+    const service = new GachaR2Service();
+
+    const presign = service.createTrailerVideoPresignUrl({
+      fileName: 'trailer.mp4',
+      contentType: 'video/mp4',
+      fileSize: 15_000_000,
+    });
+    expect(presign.key).toMatch(/^trailers\/trailer_\d+_[a-f0-9]{8}\.mp4$/);
+    expect(presign.publicUrl).toBe(`https://cdn.veyra.test/${presign.key}`);
+    expect(presign.contentType).toBe('video/mp4');
+
+    expect(() =>
+      service.createTrailerVideoPresignUrl({
+        fileName: 'script.exe',
+        contentType: 'application/octet-stream',
+        fileSize: 1000,
+      }),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      service.createTrailerVideoPresignUrl({
+        fileName: 'huge.mp4',
+        contentType: 'video/mp4',
+        fileSize: 301 * 1024 * 1024,
+      }),
+    ).toThrow(BadRequestException);
+
+    // Không xóa link YouTube bên ngoài
+    expect(
+      await service.deleteTrailerObjectByUrl('https://youtube.com/watch?v=abc'),
+    ).toBe(false);
+
+    // Xóa đúng file trailer nằm trong bucket R2
+    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, status: 204 });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(
+      await service.deleteTrailerObjectByUrl(
+        'https://cdn.veyra.test/trailers/trailer_123_abcd.mp4',
+      ),
+    ).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/trailers/trailer_123_abcd.mp4'),
+      expect.objectContaining({ method: 'DELETE' }),
     );
   });
 });

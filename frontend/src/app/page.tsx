@@ -18,18 +18,27 @@ import Footer from "@/components/home/Footer";
 
 import TrailerModal from "@/components/modals/TrailerModal";
 import GiftcodeModal from "@/components/modals/GiftcodeModal";
+import DownloadModal from "@/components/modals/DownloadModal";
+import {
+  GameReleaseConfig,
+  webGameService,
+} from "@/services/webGame.service";
 
 export default function HonkaiStarRailHome() {
   // Global & Audio States
   const [bgmPlaying, setBgmPlaying] = useState(false);
   const [serverOnline, setServerOnline] = useState(true);
+  const [releaseConfig, setReleaseConfig] = useState<GameReleaseConfig | null>(
+    null
+  );
   const router = useRouter();
 
   // Modals
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const [trailerModalOpen, setTrailerModalOpen] = useState(false);
   const [rewardsModalOpen, setRewardsModalOpen] = useState(false);
 
-  // Check backend health on mount
+  // Check backend health and load release download/trailer config on mount
   useEffect(() => {
     let isSubscribed = true;
 
@@ -39,6 +48,15 @@ export default function HonkaiStarRailHome() {
       })
       .catch(() => {
         if (isSubscribed) setServerOnline(false);
+      });
+
+    webGameService
+      .getReleaseConfig()
+      .then((cfg) => {
+        if (isSubscribed) setReleaseConfig(cfg);
+      })
+      .catch(() => {
+        // Fallback smoothly when backend is unreachable
       });
 
     return () => {
@@ -72,7 +90,7 @@ export default function HonkaiStarRailHome() {
       {/* Hero Cinematic Section */}
       <HeroSection
         serverOnline={serverOnline}
-        onOpenPlayModal={handleOpenGame}
+        onOpenDownloadModal={() => setDownloadModalOpen(true)}
         onOpenTrailerModal={() => setTrailerModalOpen(true)}
       />
 
@@ -108,10 +126,18 @@ export default function HonkaiStarRailHome() {
       <Footer />
 
       {/* Modals */}
+      <DownloadModal
+        isOpen={downloadModalOpen}
+        onClose={() => setDownloadModalOpen(false)}
+        releaseConfig={releaseConfig}
+        onPlayWeb={handleOpenGame}
+      />
+
       <TrailerModal
         isOpen={trailerModalOpen}
         onClose={() => setTrailerModalOpen(false)}
         onOpenPlayModal={handleOpenGame}
+        releaseConfig={releaseConfig}
       />
 
       <GiftcodeModal

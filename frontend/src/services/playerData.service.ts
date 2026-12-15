@@ -279,6 +279,33 @@ export interface PlayerGameplayActivityLogsResponse {
   logs: PlayerGameplayActivityLog[];
 }
 
+export interface MyProfileServerCharacter {
+  serverId: string;
+  serverName: string;
+  inGameName: string;
+  level: number;
+  isLastServer: boolean;
+}
+
+export interface MyProfileAccountInfo {
+  uid: string;
+  username: string;
+  email: string;
+  playerCode: string;
+  provider: string;
+  role: string;
+  status: string;
+  createdAt: string;
+  lastLogin: string;
+  lastServerId: string;
+  lastServerName: string;
+}
+
+export interface MyProfileResponse {
+  account: MyProfileAccountInfo;
+  serverCharacters: MyProfileServerCharacter[];
+}
+
 export const PLAYER_ACTIVITY_CATEGORY_META: Record<
   PlayerActivityLogCategory,
   { label: string; shortLabel: string; badgeClass: string }
@@ -422,6 +449,58 @@ export function getHeroQualityMeta(quality: number) {
   return HERO_QUALITY_META[quality] || HERO_QUALITY_META[0];
 }
 
+export const ITEM_RARITY_META: Record<
+  number,
+  { label: string; borderClass: string; badgeClass: string; textClass: string }
+> = {
+  0: {
+    label: "Thường",
+    borderClass: "border-slate-400/30",
+    badgeClass: "bg-slate-500/15 text-slate-200 border-slate-400/40",
+    textClass: "text-slate-200",
+  },
+  1: {
+    label: "Lục",
+    borderClass: "border-emerald-400/35",
+    badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-400/45",
+    textClass: "text-emerald-300",
+  },
+  2: {
+    label: "Lam",
+    borderClass: "border-sky-400/40",
+    badgeClass: "bg-sky-500/15 text-sky-300 border-sky-400/45",
+    textClass: "text-sky-300",
+  },
+  3: {
+    label: "Tím",
+    borderClass: "border-purple-400/45",
+    badgeClass: "bg-purple-500/15 text-purple-300 border-purple-400/45",
+    textClass: "text-purple-300",
+  },
+  4: {
+    label: "Vàng",
+    borderClass: "border-[#f5c767]/55",
+    badgeClass: "bg-[#f5c767]/15 text-[#f5c767] border-[#f5c767]/50",
+    textClass: "text-[#f5c767]",
+  },
+};
+
+export function getItemRarityMeta(rarity: number) {
+  return ITEM_RARITY_META[rarity] || ITEM_RARITY_META[0];
+}
+
+export const ITEM_TYPE_LABELS: Record<number, string> = {
+  0: "Tiêu hao",
+  1: "Nguyên liệu",
+  2: "Trang bị",
+  3: "Mảnh tướng",
+  4: "Vé triệu hồi",
+};
+
+export function getItemTypeLabel(type: number): string {
+  return ITEM_TYPE_LABELS[type] || "Vật phẩm";
+}
+
 /**
  * Định dạng tiền tệ / lực chiến giống hệt PlayerWalletDocument.FormatCurrency trong Unity
  */
@@ -477,6 +556,10 @@ class PlayerDataService {
 
     if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
+  }
+
+  async getMyProfile(): Promise<MyProfileResponse> {
+    return this.request<MyProfileResponse>("/me/profile");
   }
 
   async getServers(): Promise<PlayerServerInfo[]> {

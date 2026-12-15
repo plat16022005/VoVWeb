@@ -12,6 +12,9 @@ import {
 } from '../gacha/gacha-firebase.service.js';
 import { AuthenticatedOperator } from '../gacha/gacha.types.js';
 import {
+  MyProfileAccountInfo,
+  MyProfileResponse,
+  MyProfileServerCharacter,
   PlayerActivityItemEntry,
   PlayerActivityItemsDelta,
   PlayerActivityLogCategory,
@@ -1434,21 +1437,37 @@ export class PlayerDataService {
       rawServerId,
       operator.authTokenForFirestore,
     );
-    const serverId = srv.ServerId;
     const uid = this.assertValidUid(rawUid);
-    const token = operator.authTokenForFirestore;
+    return this.buildPlayerServerDetail(
+      operator.authTokenForFirestore,
+      srv,
+      uid,
+    );
+  }
 
+  private async buildPlayerServerDetail(
+    token: string,
+    srv: PlayerServerInfo,
+    uid: string,
+    preloaded?: {
+      userDoc?: FirestoreRestDocument | null;
+      catalogs?: Awaited<ReturnType<PlayerDataService['loadCatalogMaps']>>;
+      allowMissing?: boolean;
+    },
+  ): Promise<PlayerFullServerDetailResponse> {
+    const serverId = srv.ServerId;
     const userDataBase = `${USERS_COLLECTION}/${uid}/UserData`;
 
-    let userDoc = null;
-    let profileDoc = null;
-    let walletDoc = null;
-    let heroesDoc = null;
-    let formationDoc = null;
-    let inventoryDoc = null;
-    let equipmentsDoc = null;
-    let progressDoc = null;
-    let catalogs: Awaited<ReturnType<typeof this.loadCatalogMaps>>;
+    let userDoc: FirestoreRestDocument | null =
+      preloaded?.userDoc !== undefined ? preloaded.userDoc : null;
+    let profileDoc: FirestoreRestDocument | null = null;
+    let walletDoc: FirestoreRestDocument | null = null;
+    let heroesDoc: FirestoreRestDocument | null = null;
+    let formationDoc: FirestoreRestDocument | null = null;
+    let inventoryDoc: FirestoreRestDocument | null = null;
+    let equipmentsDoc: FirestoreRestDocument | null = null;
+    let progressDoc: FirestoreRestDocument | null = null;
+    let catalogs!: Awaited<ReturnType<PlayerDataService['loadCatalogMaps']>>;
 
     try {
       [
@@ -1462,8 +1481,14 @@ export class PlayerDataService {
         equipmentsDoc,
         progressDoc,
       ] = await Promise.all([
-        this.firebase.getDocument(`${USERS_COLLECTION}/${uid}`, token),
-        this.loadCatalogMaps(token),
+        preloaded?.userDoc !== undefined
+          ? Promise.resolve(preloaded.userDoc)
+          : this.firebase
+              .getDocument(`${USERS_COLLECTION}/${uid}`, token)
+              .catch(() => null),
+        preloaded?.catalogs
+          ? Promise.resolve(preloaded.catalogs)
+          : this.loadCatalogMaps(token),
         this.firebase
           .getDocument(`${userDataBase}/Profile`, token, serverId)
           .catch(() => null),
@@ -1490,7 +1515,7 @@ export class PlayerDataService {
       this.wrapShardError(serverId, err);
     }
 
-    if (!userDoc && !profileDoc) {
+    if (!userDoc && !profileDoc && !preloaded?.allowMissing) {
       throw new NotFoundException(
         `Không tìm thấy dữ liệu người chơi "${uid}" trên cụm máy chủ ${serverId}.`,
       );
@@ -2982,5 +3007,109 @@ export class PlayerDataService {
     });
 
     return list.sort((a, b) => b.timestamp - a.timestamp).slice(0, safeLimit);
+  }
+
+  // ==================== 6. HỒ SƠ CƠ BẢN CHÍNH CHỦ (/api/player-data/me/profile) ====================
+
+  async getMyProfile(user: {
+    uid: string;
+    email: string;
+    username: string;
+    role: string;
+    authTokenForFirestore: string;
+  }): Promise<MyProfileResponse> {
+    const uid = this.assertValidUid(user.uid);
+    const token = user.authTokenForFirestore;
+
+    const [userDoc, servers] = await Promise.all([
+      this.firebase
+        .getDocument(`${USERS_COLLECTION}/${uid}`, token)
+        .catch(() => null),
+      this.getRegisteredServers(token).catch(() => []),
+    ]);
+
+    const userObj = userDoc ? this.firebase.docToObject(userDoc) : {};
+    const serverNameById = new Map<string, string>();
+    for (const srv of servers) {
+      serverNameById.set(srv.ServerId, srv.Name);
+    }
+
+    const lastServerId =
+      typeof userObj.LastServerId === 'string'
+        ? userObj.LastServerId.trim().toLowerCase()
+        : '';
+    const lastServerName = lastServerId
+      ? serverNameById.get(lastServerId) || lastServerId
+      : '';
+
+    const account: MyProfileAccountInfo = {
+      uid,
+      username:
+        (typeof userObj.Username === 'string' && userObj.Username.trim()) ||
+        (typeof userObj.username === 'string' && userObj.username.trim()) ||
+        user.username ||
+        user.email?.split('@')[0] ||
+        'Chỉ Huy',
+      email:
+        (typeof userObj.Email === 'string' && userObj.Email.trim()) ||
+        (typeof userObj.email === 'string' && userObj.email.trim()) ||
+        user.email ||
+        '',
+      playerCode:
+        typeof userObj.PlayerCode === 'string' ||
+        typeof userObj.PlayerCode === 'number'
+          ? String(userObj.PlayerCode).trim()
+          : '',
+      provider:
+        (typeof userObj.Provider === 'string' && userObj.Provider.trim()) ||
+        (user.email ? 'Email' : 'Guest'),
+      role:
+        (typeof userObj.Role === 'string' && userObj.Role.trim()) ||
+        user.role ||
+        'Player',
+      status:
+        (typeof userObj.Status === 'string' && userObj.Status.trim()) ||
+        'active',
+      createdAt: typeof userObj.CreatedAt === 'string' ? userObj.CreatedAt : '',
+      lastLogin: typeof userObj.LastLogin === 'string' ? userObj.LastLogin : '',
+      lastServerId,
+      lastServerName,
+    };
+
+    const rawServerChars =
+      userObj.ServerCharacters && typeof userObj.ServerCharacters === 'object'
+        ? (userObj.ServerCharacters as Record<string, unknown>)
+        : {};
+
+    const serverCharacters: MyProfileServerCharacter[] = [];
+    for (const [rawId, val] of Object.entries(rawServerChars)) {
+      if (!val || typeof val !== 'object') continue;
+      const sid = rawId.trim().toLowerCase();
+      if (!sid) continue;
+      const rec = val as Record<string, unknown>;
+      const inGameName =
+        (typeof rec.Name === 'string' && rec.Name.trim()) ||
+        (typeof rec.InGameName === 'string' && rec.InGameName.trim()) ||
+        account.username;
+      const level = clampInt(rec.Level, 1, 999, 1);
+      serverCharacters.push({
+        serverId: sid,
+        serverName: serverNameById.get(sid) || sid,
+        inGameName,
+        level,
+        isLastServer: sid === lastServerId,
+      });
+    }
+
+    serverCharacters.sort((a, b) => {
+      if (a.isLastServer !== b.isLastServer) return a.isLastServer ? -1 : 1;
+      if (b.level !== a.level) return b.level - a.level;
+      return a.serverId.localeCompare(b.serverId);
+    });
+
+    return {
+      account,
+      serverCharacters,
+    };
   }
 }

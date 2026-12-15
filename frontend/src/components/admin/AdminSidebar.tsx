@@ -28,7 +28,6 @@ export default function AdminSidebar({
         </svg>
       ),
       active: pathname === "/admin" || pathname === "/admin/accounts",
-      badge: "Chính",
     },
     {
       title: "Thống Kê & Báo Cáo",
@@ -39,7 +38,6 @@ export default function AdminSidebar({
         </svg>
       ),
       active: pathname.startsWith("/admin/analytics"),
-      badge: "KPI",
     },
     {
       title: "Phân Quyền Quản Trị",
@@ -50,7 +48,6 @@ export default function AdminSidebar({
         </svg>
       ),
       active: pathname.startsWith("/admin/permissions"),
-      badge: "RBAC",
     },
     {
       title: "Phiếu Báo Lỗi",
@@ -61,7 +58,6 @@ export default function AdminSidebar({
         </svg>
       ),
       active: pathname.startsWith("/admin/tickets"),
-      badge: "Hỗ Trợ",
     },
     {
       title: "Cấu Hình Hệ Thống",
@@ -73,7 +69,6 @@ export default function AdminSidebar({
         </svg>
       ),
       active: pathname.startsWith("/admin/settings"),
-      badge: "Mới",
     },
     {
       title: "Game WebGL",
@@ -84,7 +79,6 @@ export default function AdminSidebar({
         </svg>
       ),
       active: pathname.startsWith("/admin/web-game"),
-      badge: "Game",
     },
     {
       title: "Nhật Ký Hoạt Động",
@@ -95,7 +89,6 @@ export default function AdminSidebar({
         </svg>
       ),
       active: pathname.startsWith("/admin/logs"),
-      badge: "Audit",
     },
     {
       title: "Hạ Tầng & Máy Chủ",
@@ -106,7 +99,6 @@ export default function AdminSidebar({
         </svg>
       ),
       active: pathname.startsWith("/admin/servers"),
-      badge: "24ms",
     },
   ];
 
@@ -212,18 +204,6 @@ export default function AdminSidebar({
                   </span>
                   <span>{item.title}</span>
                 </div>
-
-                {item.badge && (
-                  <span
-                    className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
-                      item.active
-                        ? "bg-[#3fe9d6]/20 text-[#3fe9d6] border border-[#3fe9d6]/40"
-                        : "bg-white/5 text-slate-400 border border-white/10"
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
               </Link>
             ))}
           </div>
