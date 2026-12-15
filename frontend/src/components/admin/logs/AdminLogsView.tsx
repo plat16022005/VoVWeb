@@ -15,6 +15,7 @@ import GiftcodeLogsTable from "./GiftcodeLogsTable";
 import MailLogsTable from "./MailLogsTable";
 import PlayerDataLogsTable from "./PlayerDataLogsTable";
 import TicketLogsTable from "./TicketLogsTable";
+import WebGameLogsTable from "./WebGameLogsTable";
 import { soundEngine } from "@/services/audio.service";
 
 type ActiveLogTab =
@@ -23,6 +24,7 @@ type ActiveLogTab =
   | "policy"
   | "blogs"
   | "servers"
+  | "webgame"
   | "gamedata"
   | "gacha"
   | "items"
@@ -125,6 +127,12 @@ export default function AdminLogsView() {
           label: "Hạ Tầng & Máy Chủ",
           badge: "Server Audit",
           description: "Bảo trì toàn cục hệ thống, cấu hình bảo trì từng cụm server",
+        },
+        {
+          id: "webgame",
+          label: "Game WebGL",
+          badge: "WebGL Audit",
+          description: "Lịch sử tải lên, kích hoạt phát hành bản build Unity WebGL & các bản lưu trước đây",
         },
         {
           id: "mail",
@@ -377,6 +385,7 @@ export default function AdminLogsView() {
             {activeTab === "policy" && <TermsLogsTable type="policy" />}
             {activeTab === "blogs" && <BlogLogsTable />}
             {activeTab === "servers" && <ServerLogsTable />}
+            {activeTab === "webgame" && <WebGameLogsTable />}
             {activeTab === "gamedata" && <GameDataLogsTable />}
             {activeTab === "gacha" && <GachaLogsTable />}
             {activeTab === "items" && <ItemLogsTable />}

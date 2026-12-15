@@ -461,3 +461,65 @@ export interface PlayerAnalyticsDetailResponse {
   };
   stats: PlayerUserStats;
 }
+
+export type DatabaseUsageGranularity = 'hour' | 'day';
+
+export type DatabaseUsageStatusCode =
+  | 'OK'
+  | 'MISSING_CREDENTIALS'
+  | 'PERMISSION_DENIED'
+  | 'API_UNAVAILABLE';
+
+export interface DatabaseUsageTotals {
+  Reads: number;
+  Writes: number;
+  Deletes: number;
+  TotalOps: number;
+}
+
+export interface DatabaseUsageSeriesPoint {
+  Key: string;
+  Label: string;
+  Reads: number;
+  Writes: number;
+  Deletes: number;
+  TotalOps: number;
+}
+
+export interface DatabaseUsageClusterItem {
+  DatabaseId: string;
+  DisplayName: string;
+  Reads: number;
+  Writes: number;
+  Deletes: number;
+  TotalOps: number;
+  SharePct: number;
+}
+
+export interface AnalyticsDatabaseUsageResponse {
+  available: boolean;
+  statusCode: DatabaseUsageStatusCode;
+  message: string | null;
+  days: number;
+  granularity: DatabaseUsageGranularity;
+  today: DatabaseUsageTotals;
+  periodTotal: DatabaseUsageTotals;
+  dailyAverage: DatabaseUsageTotals;
+  peakPoint: {
+    Key: string;
+    Label: string;
+    Reads: number;
+    Writes: number;
+    Deletes: number;
+    TotalOps: number;
+  } | null;
+  dailyQuotaReference: {
+    Reads: number;
+    Writes: number;
+    Deletes: number;
+  };
+  series: DatabaseUsageSeriesPoint[];
+  byDatabase: DatabaseUsageClusterItem[];
+  fetchedAt: string;
+  cached: boolean;
+}

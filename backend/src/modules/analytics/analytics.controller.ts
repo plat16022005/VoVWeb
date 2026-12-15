@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { RateLimit } from '../../common/rate-limit/rate-limit.decorator.js';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
+import { AnalyticsDatabaseUsageService } from './analytics-database-usage.service.js';
 import { AnalyticsService } from './analytics.service.js';
 
 const ANALYTICS_GROUP_ID = 'analytics_reports';
@@ -25,6 +26,7 @@ export class AnalyticsController {
   constructor(
     private readonly analyticsService: AnalyticsService,
     private readonly firebase: GachaFirebaseService,
+    private readonly databaseUsageService: AnalyticsDatabaseUsageService,
   ) {}
 
   private extractBearerToken(authHeader?: string): string {
@@ -100,5 +102,21 @@ export class AnalyticsController {
       uid,
       serverId || '',
     );
+  }
+
+  @Get('database-usage')
+  async getDatabaseUsage(
+    @Headers('authorization') authHeader: string | undefined,
+    @Query('days') daysParam?: string,
+    @Query('refresh') refreshParam?: string,
+  ) {
+    const operator = await this.firebase.authorizeOperator(authHeader, {
+      adminOnly: true,
+    });
+
+    return this.databaseUsageService.getDatabaseUsage(operator, {
+      days: daysParam ? Number(daysParam) : 7,
+      forceRefresh: refreshParam === '1' || refreshParam === 'true',
+    });
   }
 }

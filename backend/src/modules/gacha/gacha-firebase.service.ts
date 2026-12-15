@@ -61,6 +61,11 @@ export class GachaFirebaseService {
   private cachedServiceAccountToken: { token: string; expiresAt: number } | null =
     null;
 
+  private readonly cachedScopedTokens = new Map<
+    string,
+    { token: string; expiresAt: number }
+  >();
+
   get projectId(): string {
     return (
       process.env.FIREBASE_PROJECT_ID ||
@@ -161,6 +166,66 @@ export class GachaFirebaseService {
       token: data.access_token,
       expiresAt: nowSec + (data.expires_in || 3600),
     };
+    return data.access_token;
+  }
+
+  async getServiceAccountAccessTokenForScope(
+    scope: string,
+  ): Promise<string | null> {
+    const cleanScope = (scope || '').trim();
+    if (!cleanScope) return null;
+
+    const creds = this.getServiceAccountCreds();
+    if (!creds?.client_email || !creds?.private_key) return null;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const cached = this.cachedScopedTokens.get(cleanScope);
+    if (cached && cached.expiresAt - 60 > nowSec) {
+      return cached.token;
+    }
+
+    const tokenUri = creds.token_uri || 'https://oauth2.googleapis.com/token';
+    const header = Buffer.from(
+      JSON.stringify({ alg: 'RS256', typ: 'JWT' }),
+    ).toString('base64url');
+    const claimSet = Buffer.from(
+      JSON.stringify({
+        iss: creds.client_email,
+        scope: cleanScope,
+        aud: tokenUri,
+        exp: nowSec + 3600,
+        iat: nowSec,
+      }),
+    ).toString('base64url');
+
+    const signingInput = `${header}.${claimSet}`;
+    const signer = crypto.createSign('RSA-SHA256');
+    signer.update(signingInput);
+    const signature = signer
+      .sign(creds.private_key.replace(/\\n/g, '\n'))
+      .toString('base64url');
+
+    const assertion = `${signingInput}.${signature}`;
+    const res = await fetch(tokenUri, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      }).toString(),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Không thể lấy OAuth2 access token (${res.status}).`);
+    }
+    const data = (await res.json()) as {
+      access_token: string;
+      expires_in?: number;
+    };
+    this.cachedScopedTokens.set(cleanScope, {
+      token: data.access_token,
+      expiresAt: nowSec + (data.expires_in || 3600),
+    });
     return data.access_token;
   }
 

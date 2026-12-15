@@ -45,6 +45,14 @@ export interface WebGameUploadFileResult {
     contentType: string;
     contentEncoding?: 'br' | 'gzip';
 }
+export interface WebGameStoredBuildSummary {
+    buildId: string;
+    uploadedAt: string;
+    timestamp: number;
+    fileCount: number;
+    totalSizeBytes: number;
+    hasIndexHtml: boolean;
+}
 export interface DeleteR2ObjectsResult {
     deletedKeys: string[];
     failedKeys: string[];
@@ -70,6 +78,7 @@ export declare class GachaR2Service {
         totalSizeBytes: number;
     }>;
     getActiveWebGameBuild(): Promise<Record<string, unknown> | null>;
+    listWebGameBuilds(): Promise<WebGameStoredBuildSummary[]>;
     private validateWebGamePath;
     private getWebGameContentType;
     validateGachaBannerUploadInput(input: CreateGachaBannerPresignInput): {
