@@ -4,7 +4,9 @@ import {
   getWebGameContentEncoding,
   getWebGameLogActionMeta,
   getWebGameRelativePath,
+  getYouTubeEmbedUrl,
   instrumentUnityIndexHtml,
+  isSafeHttpUrl,
   webGameService,
 } from "./webGame.service";
 
@@ -68,6 +70,19 @@ describe("webGame.service helpers", () => {
     expect(getWebGameLogActionMeta("HISTORICAL_BUILD").label).toBe(
       "Lịch Sử Khôi Phục"
     );
+    expect(getWebGameLogActionMeta("UPDATE_RELEASE_CONFIG").label).toBe(
+      "Cập Nhật Phát Hành"
+    );
+
+    expect(isSafeHttpUrl("https://cdn.veyra.test/client.exe")).toBe(true);
+    expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false);
+    expect(
+      getYouTubeEmbedUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    ).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0");
+    expect(getYouTubeEmbedUrl("https://youtu.be/dQw4w9WgXcQ")).toBe(
+      "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0"
+    );
+    expect(getYouTubeEmbedUrl("https://cdn.veyra.test/trailers/pv.mp4")).toBeNull();
 
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,
@@ -84,6 +99,64 @@ describe("webGame.service helpers", () => {
           Authorization: "Bearer mock-admin-token",
         }),
       })
+    );
+  });
+
+  it("gọi đúng API cấu hình phát hành (release-config) và cấp link upload trailer", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          currentVersion: "v1.0.5",
+          downloadPcUrl: "https://cdn.test/pc.exe",
+          downloadAndroidUrl: "https://cdn.test/android.apk",
+          trailerUrl: "https://cdn.test/pv.mp4",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          currentVersion: "v1.0.6",
+          downloadPcUrl: "https://cdn.test/pc2.exe",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          uploadUrl: "https://upload.test/put",
+          publicUrl: "https://cdn.test/trailers/pv.mp4",
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const cfg = await webGameService.getReleaseConfig();
+    expect(cfg.downloadPcUrl).toBe("https://cdn.test/pc.exe");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("/web-game/release-config"),
+      expect.objectContaining({ method: "GET" })
+    );
+
+    await webGameService.updateReleaseConfig({
+      downloadPcUrl: "https://cdn.test/pc2.exe",
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("/web-game/admin/release-config"),
+      expect.objectContaining({ method: "PUT" })
+    );
+
+    const presign = await webGameService.createTrailerUploadUrl({
+      fileName: "pv.mp4",
+      contentType: "video/mp4",
+      fileSize: 1024,
+    });
+    expect(presign.publicUrl).toBe("https://cdn.test/trailers/pv.mp4");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      expect.stringContaining("/web-game/admin/trailer-upload-url"),
+      expect.objectContaining({ method: "POST" })
     );
   });
 });

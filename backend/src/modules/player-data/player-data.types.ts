@@ -271,3 +271,30 @@ export interface PlayerGameplayActivityLogsResponse {
   categoryCounts: Record<string, number>;
   logs: PlayerGameplayActivityLog[];
 }
+
+export interface MyProfileServerCharacter {
+  serverId: string;
+  serverName: string;
+  inGameName: string;
+  level: number;
+  isLastServer: boolean;
+}
+
+export interface MyProfileAccountInfo {
+  uid: string;
+  username: string;
+  email: string;
+  playerCode: string;
+  provider: string;
+  role: string;
+  status: string;
+  createdAt: string;
+  lastLogin: string;
+  lastServerId: string;
+  lastServerName: string;
+}
+
+export interface MyProfileResponse {
+  account: MyProfileAccountInfo;
+  serverCharacters: MyProfileServerCharacter[];
+}

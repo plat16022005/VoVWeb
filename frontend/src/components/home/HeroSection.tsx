@@ -5,13 +5,13 @@ import { soundEngine } from "@/services/audio.service";
 
 interface HeroSectionProps {
   serverOnline: boolean;
-  onOpenPlayModal: () => void;
+  onOpenDownloadModal: () => void;
   onOpenTrailerModal: () => void;
 }
 
 export default function HeroSection({
   serverOnline,
-  onOpenPlayModal,
+  onOpenDownloadModal,
   onOpenTrailerModal,
 }: HeroSectionProps) {
   return (
@@ -75,7 +75,7 @@ export default function HeroSection({
           <button
             onClick={() => {
               soundEngine.playClick();
-              onOpenPlayModal();
+              onOpenDownloadModal();
             }}
             className="hsr-btn-gold w-full sm:w-auto text-base sm:text-lg py-3.5 px-8 cursor-pointer"
           >

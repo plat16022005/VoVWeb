@@ -7,7 +7,6 @@ const SOCIAL_CHANNELS = [
   { name: "Facebook", code: "FB", color: "hover:border-[#1877f2] hover:text-[#1877f2]" },
   { name: "YouTube", code: "YT", color: "hover:border-[#ff0000] hover:text-[#ff0000]" },
   { name: "TikTok", code: "TT", color: "hover:border-[#00f2fe] hover:text-[#00f2fe]" },
-  { name: "HoYoLAB / VoVLab", code: "VL", color: "hover:border-[#f5c767] hover:text-[#f5c767]" },
 ];
 
 export default function CommunitySection() {

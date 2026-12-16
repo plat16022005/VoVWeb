@@ -34,6 +34,13 @@ export interface TicketImagePresignResult {
     contentType: string;
     expiresInSeconds: number;
 }
+export interface TrailerVideoPresignResult {
+    uploadUrl: string;
+    publicUrl: string;
+    key: string;
+    contentType: string;
+    expiresInSeconds: number;
+}
 export interface WebGameUploadFileInput {
     path: string;
     size: number;
@@ -104,4 +111,10 @@ export declare class GachaR2Service {
         fileSize?: number;
     }): TicketImagePresignResult;
     isOwnTicketImageUrl(uid: string, url: string): boolean;
+    createTrailerVideoPresignUrl(input: {
+        fileName?: string;
+        contentType: string;
+        fileSize?: number;
+    }): TrailerVideoPresignResult;
+    deleteTrailerObjectByUrl(url: string): Promise<boolean>;
 }

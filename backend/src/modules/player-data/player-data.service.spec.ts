@@ -313,4 +313,96 @@ describe('PlayerDataService', () => {
       );
     });
   });
+
+  describe('getMyProfile', () => {
+    const authUser = {
+      uid: 'uid_player_real',
+      email: 'commander@veyra.game',
+      username: 'ChiHuyVeyra',
+      role: 'Player',
+      authTokenForFirestore: 'token_player_1',
+    };
+
+    it('chỉ đọc thông tin cơ bản từ Users/{uid} và ServerList trên (default), không truy vấn sang các shard server', async () => {
+      firebaseMock.getDocument.mockImplementation(async (path: string) => {
+        if (path === 'GameConfig/ServerList') {
+          return {
+            name: path,
+            data: {
+              'server-1': { Name: 'Thánh Địa 01', Status: 'Normal' },
+              'server-2': { Name: 'Veyra 02', Status: 'Normal' },
+            },
+          };
+        }
+        if (path === 'Users/uid_player_real') {
+          return {
+            name: path,
+            data: {
+              Username: 'ChiHuyVeyra',
+              Email: 'commander@veyra.game',
+              PlayerCode: 'VOV-778899',
+              Provider: 'Email',
+              Role: 'Player',
+              Status: 'active',
+              LastServerId: 'server-2',
+              CreatedAt: '2026-10-01T00:00:00.000Z',
+              LastLogin: '2026-12-15T10:00:00.000Z',
+              ServerCharacters: {
+                'server-1': { Name: 'TanBinh01', Level: 12 },
+                'server-2': { Name: 'AnhHungVeyra', Level: 42 },
+              },
+            },
+          };
+        }
+        return null;
+      });
+
+      const res = await service.getMyProfile(authUser);
+
+      expect(res.account).toEqual({
+        uid: 'uid_player_real',
+        username: 'ChiHuyVeyra',
+        email: 'commander@veyra.game',
+        playerCode: 'VOV-778899',
+        provider: 'Email',
+        role: 'Player',
+        status: 'active',
+        createdAt: '2026-10-01T00:00:00.000Z',
+        lastLogin: '2026-12-15T10:00:00.000Z',
+        lastServerId: 'server-2',
+        lastServerName: 'Veyra 02',
+      });
+      expect(res.serverCharacters).toEqual([
+        {
+          serverId: 'server-2',
+          serverName: 'Veyra 02',
+          inGameName: 'AnhHungVeyra',
+          level: 42,
+          isLastServer: true,
+        },
+        {
+          serverId: 'server-1',
+          serverName: 'Thánh Địa 01',
+          inGameName: 'TanBinh01',
+          level: 12,
+          isLastServer: false,
+        },
+      ]);
+
+      // Đảm bảo chỉ đọc (default), tuyệt đối không query shard DB hoặc listDocuments
+      expect(firebaseMock.listDocuments).not.toHaveBeenCalled();
+      for (const call of firebaseMock.getDocument.mock.calls) {
+        expect(call[2]).toBeUndefined();
+      }
+    });
+
+    it('trả về an toàn khi tài khoản chưa có hồ sơ Users/{uid} hoặc chưa tạo nhân vật', async () => {
+      const res = await service.getMyProfile(authUser);
+
+      expect(res.account.username).toBe('ChiHuyVeyra');
+      expect(res.account.email).toBe('commander@veyra.game');
+      expect(res.account.lastServerName).toBe('');
+      expect(res.serverCharacters).toEqual([]);
+    });
+  });
 });

@@ -30,7 +30,8 @@ export type AuthGuardAction =
   | 'register'
   | 'guest'
   | 'login'
-  | 'forgot_password';
+  | 'forgot_password'
+  | 'change_password';
 
 interface AuthGuardBody {
   action?: string;
@@ -59,6 +60,7 @@ export class AuthController {
       'guest',
       'login',
       'forgot_password',
+      'change_password',
     ];
     if (!validActions.includes(action as AuthGuardAction)) {
       throw new BadRequestException('Hành động xác thực không hợp lệ.');
@@ -125,6 +127,23 @@ export class AuthController {
           windowSeconds: 900,
           baseMessage:
             'Email này vừa yêu cầu khôi phục mật khẩu quá nhiều lần. Vui lòng kiểm tra hộp thư hoặc thử lại sau ít phút.',
+        });
+      }
+    } else if (action === 'change_password') {
+      checks.push({
+        key: `auth-guard:change-password:ip:${clientIp}`,
+        limit: 5,
+        windowSeconds: 900,
+        baseMessage:
+          'Bạn đã thử đổi mật khẩu quá nhiều lần liên tiếp. Vui lòng chờ ít phút rồi thử lại.',
+      });
+      if (identifier) {
+        checks.push({
+          key: `auth-guard:change-password:email:${identifier}`,
+          limit: 5,
+          windowSeconds: 900,
+          baseMessage:
+            'Bạn đã thử đổi mật khẩu quá nhiều lần liên tiếp. Vui lòng chờ ít phút rồi thử lại.',
         });
       }
     }

@@ -9,6 +9,7 @@ import {
   limit,
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
+import { webGameService } from "./webGame.service";
 
 export interface TermHistoryLog {
   id: string;
@@ -39,9 +40,14 @@ export interface GameInfoConfig {
   downloadPcUrl: string;
   downloadAndroidUrl: string;
   downloadIosUrl: string;
+  trailerUrl: string;
+  trailerTitle: string;
+  trailerDescription: string;
   discordUrl: string;
   facebookUrl: string;
   youtubeUrl: string;
+  updatedBy?: string;
+  updatedAt?: string;
 }
 
 export interface SecurityConfig {
@@ -113,12 +119,18 @@ export const DEFAULT_GAME_INFO: GameInfoConfig = {
   currentVersion: "v1.0.4",
   unityBuild: "v1.0.4 - Build #142",
   forceUpdate: false,
-  downloadPcUrl: "https://vov.gg/download/client-pc-v1.0.4.exe",
-  downloadAndroidUrl: "https://play.google.com/store/apps/details?id=com.vov.game",
-  downloadIosUrl: "https://testflight.apple.com/join/vov2026",
-  discordUrl: "https://discord.gg/valkyria-veyra",
-  facebookUrl: "https://facebook.com/valkyriaofveyra",
-  youtubeUrl: "https://youtube.com/@valkyriaofveyra",
+  downloadPcUrl: "",
+  downloadAndroidUrl: "",
+  downloadIosUrl: "",
+  trailerUrl: "",
+  trailerTitle: "TRAILER CHÍNH THỨC: VALKYRIA OF VEYRA",
+  trailerDescription:
+    "Sát cánh cùng các nữ chiến binh Valkyria trong các trận chiến chiến thuật theo lượt (Turn-Based RPG) đỉnh cao.",
+  discordUrl: "",
+  facebookUrl: "",
+  youtubeUrl: "",
+  updatedBy: "",
+  updatedAt: "",
 };
 
 export const DEFAULT_SECURITY: SecurityConfig = {
@@ -405,24 +417,18 @@ export const settingsService = {
     };
   },
 
-  // 2. Thông tin Game & Link Tải
+  // 2. Thông tin Game, Link Tải & Trailer (Backend API -> SystemConfig/gameInfo)
   async getGameInfo(): Promise<GameInfoConfig> {
-    if (!db) return DEFAULT_GAME_INFO;
     try {
-      const snap = await getDoc(doc(db, SYSTEM_CONFIG_COL, "gameInfo"));
-      if (snap.exists()) {
-        return { ...DEFAULT_GAME_INFO, ...snap.data() } as GameInfoConfig;
-      }
-      return DEFAULT_GAME_INFO;
+      const cfg = await webGameService.getReleaseConfig();
+      return { ...DEFAULT_GAME_INFO, ...cfg };
     } catch {
       return DEFAULT_GAME_INFO;
     }
   },
 
-  async updateGameInfo(data: Partial<GameInfoConfig>): Promise<void> {
-    if (!db) throw new Error("Chưa kết nối được Firebase Firestore.");
-    const docRef = doc(db, SYSTEM_CONFIG_COL, "gameInfo");
-    await setDoc(docRef, data, { merge: true });
+  async updateGameInfo(data: Partial<GameInfoConfig>): Promise<GameInfoConfig> {
+    return webGameService.updateReleaseConfig(data);
   },
 
   // 3. Cổng Đăng Ký & Bảo Mật

@@ -10,17 +10,25 @@ import { VALID_ID_REGEX } from './gacha.validation.js';
 const MAX_BANNER_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_ITEM_ICON_BYTES = 5 * 1024 * 1024;
 const MAX_TICKET_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_TRAILER_VIDEO_BYTES = 300 * 1024 * 1024;
+const TRAILER_PRESIGN_EXPIRES_SECONDS = 900;
 const TICKET_IMAGE_TYPES = {
     'image/jpeg': 'jpg',
     'image/jpg': 'jpg',
     'image/png': 'png',
     'image/webp': 'webp',
 };
+const TRAILER_VIDEO_TYPES = {
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'video/quicktime': 'mov',
+};
 const SAFE_UID_SEGMENT_REGEX = /^[A-Za-z0-9_-]{6,128}$/;
 const PRESIGN_EXPIRES_SECONDS = 300;
 const EMPTY_SHA256_HEX = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const SAFE_KEY_REGEX = /^banners\/[a-z0-9_]+\/[a-zA-Z0-9_.-]+$/;
 const SAFE_ITEM_KEY_REGEX = /^items\/[a-zA-Z0-9_.-]+$/;
+const SAFE_TRAILER_KEY_REGEX = /^trailers\/[a-zA-Z0-9_.-]+$/;
 function encodeRfc3986(value) {
     return encodeURIComponent(value).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
 }
@@ -775,6 +783,90 @@ let GachaR2Service = class GachaR2Service {
         if (!url.startsWith(prefix))
             return false;
         return /^[a-zA-Z0-9_.-]+$/.test(url.slice(prefix.length));
+    }
+    createTrailerVideoPresignUrl(input) {
+        const rawType = (input.contentType ?? '').trim().toLowerCase();
+        const extension = TRAILER_VIDEO_TYPES[rawType];
+        if (!extension) {
+            throw new BadRequestException('Chỉ chấp nhận video định dạng MP4, WebM hoặc MOV.');
+        }
+        const lowerName = (input.fileName ?? '').trim().toLowerCase();
+        if (lowerName) {
+            const okExt = lowerName.endsWith(`.${extension}`) ||
+                (extension === 'mov' && lowerName.endsWith('.qt'));
+            if (!okExt) {
+                throw new BadRequestException('Phần mở rộng tệp video không khớp với định dạng đã chọn.');
+            }
+        }
+        if (typeof input.fileSize !== 'number' ||
+            !Number.isFinite(input.fileSize) ||
+            input.fileSize <= 0) {
+            throw new BadRequestException('Kích thước video trailer không hợp lệ.');
+        }
+        if (input.fileSize > MAX_TRAILER_VIDEO_BYTES) {
+            throw new BadRequestException('Video trailer tối đa 300 MB.');
+        }
+        const config = this.getConfig();
+        const key = `trailers/trailer_${Date.now()}_${randomBytes(4).toString('hex')}.${extension}`;
+        const host = `${config.accountId}.r2.cloudflarestorage.com`;
+        const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
+        const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
+        const region = 'auto';
+        const service = 's3';
+        const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+        const queryEntries = [
+            ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+            ['X-Amz-Credential', `${config.accessKeyId}/${credentialScope}`],
+            ['X-Amz-Date', amzDate],
+            ['X-Amz-Expires', String(TRAILER_PRESIGN_EXPIRES_SECONDS)],
+            ['X-Amz-SignedHeaders', 'content-type;host'],
+        ];
+        queryEntries.sort(([a], [b]) => a.localeCompare(b));
+        const canonicalQueryString = queryEntries
+            .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
+            .join('&');
+        const canonicalRequest = [
+            'PUT',
+            canonicalUri,
+            canonicalQueryString,
+            `content-type:${rawType}\nhost:${host}\n`,
+            'content-type;host',
+            'UNSIGNED-PAYLOAD',
+        ].join('\n');
+        const stringToSign = [
+            'AWS4-HMAC-SHA256',
+            amzDate,
+            credentialScope,
+            sha256Hex(canonicalRequest),
+        ].join('\n');
+        const signature = createHmac('sha256', deriveSigningKey(config.secretAccessKey, dateStamp, region, service))
+            .update(stringToSign)
+            .digest('hex');
+        return {
+            uploadUrl: `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`,
+            publicUrl: `${config.publicUrl}/${key}`,
+            key,
+            contentType: rawType,
+            expiresInSeconds: TRAILER_PRESIGN_EXPIRES_SECONDS,
+        };
+    }
+    async deleteTrailerObjectByUrl(url) {
+        if (typeof url !== 'string' || !url.trim())
+            return false;
+        try {
+            const config = this.getConfig();
+            const prefix = `${config.publicUrl}/`;
+            if (!url.startsWith(prefix))
+                return false;
+            const key = url.slice(prefix.length).trim();
+            if (!SAFE_TRAILER_KEY_REGEX.test(key))
+                return false;
+            await this.deleteSingleObject(config, key);
+            return true;
+        }
+        catch {
+            return false;
+        }
     }
 };
 GachaR2Service = __decorate([

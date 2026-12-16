@@ -3,7 +3,7 @@ import { RateLimitService } from '../../common/rate-limit/rate-limit.guard.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
-export type AuthGuardAction = 'register' | 'guest' | 'login' | 'forgot_password';
+export type AuthGuardAction = 'register' | 'guest' | 'login' | 'forgot_password' | 'change_password';
 interface AuthGuardBody {
     action?: string;
     identifier?: string;

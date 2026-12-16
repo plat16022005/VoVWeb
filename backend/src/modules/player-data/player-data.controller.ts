@@ -42,6 +42,12 @@ export class PlayerDataController {
     );
   }
 
+  @Get('me/profile')
+  async getMyProfile(@Headers('authorization') authHeader: string | undefined) {
+    const user = await this.firebase.authorizeAuthenticatedUser(authHeader);
+    return this.playerDataService.getMyProfile(user);
+  }
+
   @Get('players')
   async listPlayersByServer(
     @Headers('authorization') authHeader: string | undefined,

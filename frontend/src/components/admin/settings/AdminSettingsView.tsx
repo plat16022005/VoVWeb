@@ -123,15 +123,17 @@ export default function AdminSettingsView() {
   const handleSaveGameInfo = async (data: Partial<GameInfoConfig>) => {
     setSaving(true);
     try {
-      await settingsService.updateGameInfo(data);
-      setGameInfo((prev) => ({ ...prev, ...data }));
+      const updated = await settingsService.updateGameInfo(data);
+      setGameInfo(updated);
       showToast(
         "success",
-        "Thông tin game và liên kết tải đã được cập nhật thành công.",
+        "Thông tin game, liên kết tải và trailer đã được cập nhật thành công.",
         "Đã Cập Nhật"
       );
-    } catch (err: any) {
-      showToast("error", err?.message || "Lỗi khi lưu thông số game.", "Lỗi Lưu Cấu Hình");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Lỗi khi lưu thông số game.";
+      showToast("error", msg, "Lỗi Lưu Cấu Hình");
     } finally {
       setSaving(false);
     }
@@ -271,6 +273,7 @@ export default function AdminSettingsView() {
               )}
               {activeTab === "gameInfo" && (
                 <GameInfoTab
+                  key={gameInfo.updatedAt || "default-game-info"}
                   gameInfo={gameInfo}
                   isAdmin={isAdmin}
                   onSave={handleSaveGameInfo}

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
 import {
   GachaR2Service,
@@ -6,13 +6,37 @@ import {
 } from '../gacha/gacha-r2.service.js';
 import type { AuthenticatedOperator } from '../gacha/gacha.types.js';
 import type {
+  GameReleaseConfig,
   WebGameActivityLog,
   WebGameLogAction,
 } from './web-game.types.js';
 
 const LOGS_PARENT_PATH = 'Logs/WebGame';
 const LOGS_COLLECTION_PATH = 'Logs/WebGame/Activities';
+const GAME_INFO_DOC_PATH = 'SystemConfig/gameInfo';
 const STORED_BUILDS_CACHE_TTL_MS = 60_000;
+const RELEASE_CONFIG_CACHE_TTL_MS = 30_000;
+
+const DEFAULT_RELEASE_CONFIG: GameReleaseConfig = {
+  gameTitle: 'Valkyria of Veyra',
+  slogan:
+    'Khám phá đại lục Veyra huyền bí, sát cánh chiến đấu cùng các Valkyria kiêu hùng.',
+  currentVersion: 'v1.0.4',
+  unityBuild: 'v1.0.4 - Build #142',
+  forceUpdate: false,
+  downloadPcUrl: '',
+  downloadAndroidUrl: '',
+  downloadIosUrl: '',
+  trailerUrl: '',
+  trailerTitle: 'TRAILER CHÍNH THỨC: VALKYRIA OF VEYRA',
+  trailerDescription:
+    'Sát cánh cùng các nữ chiến binh Valkyria trong các trận chiến chiến thuật theo lượt (Turn-Based RPG) đỉnh cao.',
+  discordUrl: '',
+  facebookUrl: '',
+  youtubeUrl: '',
+  updatedBy: '',
+  updatedAt: '',
+};
 
 function formatOperatorLabel(operator: AuthenticatedOperator): string {
   return operator.email || operator.username || 'Admin';
@@ -53,11 +77,44 @@ function normalizeLogAction(val: unknown): WebGameLogAction {
   if (
     val === 'CREATE_UPLOAD_SESSION' ||
     val === 'ACTIVATE_BUILD' ||
-    val === 'HISTORICAL_BUILD'
+    val === 'HISTORICAL_BUILD' ||
+    val === 'UPDATE_RELEASE_CONFIG'
   ) {
     return val;
   }
   return 'ACTIVATE_BUILD';
+}
+
+function validateOptionalHttpUrl(raw: unknown, fieldLabel: string): string {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') {
+    throw new BadRequestException(`${fieldLabel} không đúng định dạng.`);
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 2048) {
+    throw new BadRequestException(`${fieldLabel} quá dài (tối đa 2048 ký tự).`);
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Unsupported protocol');
+    }
+    return trimmed;
+  } catch {
+    throw new BadRequestException(
+      `${fieldLabel} không hợp lệ. Vui lòng nhập đường dẫn bắt đầu bằng https:// hoặc http://.`,
+    );
+  }
+}
+
+function normalizeShortText(
+  raw: unknown,
+  fallback: string,
+  maxLength: number,
+): string {
+  if (typeof raw !== 'string') return fallback;
+  return raw.trim().slice(0, maxLength);
 }
 
 @Injectable()
@@ -66,6 +123,10 @@ export class WebGameService {
   private cachedStoredBuilds: {
     expiresAt: number;
     items: WebGameStoredBuildSummary[];
+  } | null = null;
+  private cachedReleaseConfig: {
+    expiresAt: number;
+    data: GameReleaseConfig;
   } | null = null;
 
   constructor(
@@ -193,6 +254,201 @@ export class WebGameService {
 
   getActiveBuild() {
     return this.r2.getActiveWebGameBuild();
+  }
+
+  async getReleaseConfig(forceRefresh = false): Promise<GameReleaseConfig> {
+    const now = Date.now();
+    if (
+      !forceRefresh &&
+      this.cachedReleaseConfig &&
+      this.cachedReleaseConfig.expiresAt > now
+    ) {
+      return this.cachedReleaseConfig.data;
+    }
+
+    try {
+      const doc = await this.firebase.getDocument(GAME_INFO_DOC_PATH, '');
+      if (!doc) {
+        this.cachedReleaseConfig = {
+          expiresAt: now + RELEASE_CONFIG_CACHE_TTL_MS,
+          data: { ...DEFAULT_RELEASE_CONFIG },
+        };
+        return this.cachedReleaseConfig.data;
+      }
+      const raw = this.firebase.docToObject(doc);
+      const data: GameReleaseConfig = {
+        gameTitle: asString(raw.gameTitle, DEFAULT_RELEASE_CONFIG.gameTitle),
+        slogan: asString(raw.slogan, DEFAULT_RELEASE_CONFIG.slogan),
+        currentVersion: asString(
+          raw.currentVersion,
+          DEFAULT_RELEASE_CONFIG.currentVersion,
+        ),
+        unityBuild: asString(raw.unityBuild, DEFAULT_RELEASE_CONFIG.unityBuild),
+        forceUpdate:
+          typeof raw.forceUpdate === 'boolean'
+            ? raw.forceUpdate
+            : DEFAULT_RELEASE_CONFIG.forceUpdate,
+        downloadPcUrl: asString(raw.downloadPcUrl, ''),
+        downloadAndroidUrl: asString(raw.downloadAndroidUrl, ''),
+        downloadIosUrl: asString(raw.downloadIosUrl, ''),
+        trailerUrl: asString(raw.trailerUrl, ''),
+        trailerTitle: asString(
+          raw.trailerTitle,
+          DEFAULT_RELEASE_CONFIG.trailerTitle,
+        ),
+        trailerDescription: asString(
+          raw.trailerDescription,
+          DEFAULT_RELEASE_CONFIG.trailerDescription,
+        ),
+        discordUrl: asString(raw.discordUrl, ''),
+        facebookUrl: asString(raw.facebookUrl, ''),
+        youtubeUrl: asString(raw.youtubeUrl, ''),
+        updatedBy: asString(raw.updatedBy, ''),
+        updatedAt: asString(raw.updatedAt, ''),
+      };
+      this.cachedReleaseConfig = {
+        expiresAt: now + RELEASE_CONFIG_CACHE_TTL_MS,
+        data,
+      };
+      return data;
+    } catch (err) {
+      this.logger.warn(
+        `Không thể đọc cấu hình phát hành game: ${
+          err instanceof Error ? err.message : 'unknown error'
+        }`,
+      );
+      return { ...DEFAULT_RELEASE_CONFIG };
+    }
+  }
+
+  createTrailerUploadUrl(body: Record<string, unknown>) {
+    const fileName = typeof body.fileName === 'string' ? body.fileName : '';
+    const contentType =
+      typeof body.contentType === 'string' ? body.contentType : '';
+    const fileSize =
+      typeof body.fileSize === 'number'
+        ? body.fileSize
+        : Number(body.fileSize);
+    return this.r2.createTrailerVideoPresignUrl({
+      fileName,
+      contentType,
+      fileSize,
+    });
+  }
+
+  async updateReleaseConfig(
+    operator: AuthenticatedOperator,
+    body: Record<string, unknown>,
+  ): Promise<GameReleaseConfig> {
+    const existing = await this.getReleaseConfig(true);
+    const nowIso = new Date().toISOString();
+    const opLabel = formatOperatorLabel(operator);
+
+    const nextConfig: GameReleaseConfig = {
+      gameTitle: normalizeShortText(
+        body.gameTitle,
+        existing.gameTitle,
+        120,
+      ) || DEFAULT_RELEASE_CONFIG.gameTitle,
+      slogan: normalizeShortText(body.slogan, existing.slogan, 300),
+      currentVersion: normalizeShortText(
+        body.currentVersion,
+        existing.currentVersion,
+        60,
+      ),
+      unityBuild: normalizeShortText(body.unityBuild, existing.unityBuild, 100),
+      forceUpdate:
+        typeof body.forceUpdate === 'boolean'
+          ? body.forceUpdate
+          : existing.forceUpdate,
+      downloadPcUrl:
+        'downloadPcUrl' in body
+          ? validateOptionalHttpUrl(body.downloadPcUrl, 'Link tải bản PC')
+          : existing.downloadPcUrl,
+      downloadAndroidUrl:
+        'downloadAndroidUrl' in body
+          ? validateOptionalHttpUrl(
+              body.downloadAndroidUrl,
+              'Link tải bản Android',
+            )
+          : existing.downloadAndroidUrl,
+      downloadIosUrl:
+        'downloadIosUrl' in body
+          ? validateOptionalHttpUrl(body.downloadIosUrl, 'Link tải bản iOS')
+          : existing.downloadIosUrl,
+      trailerUrl:
+        'trailerUrl' in body
+          ? validateOptionalHttpUrl(body.trailerUrl, 'Đường dẫn Trailer')
+          : existing.trailerUrl,
+      trailerTitle: normalizeShortText(
+        body.trailerTitle,
+        existing.trailerTitle,
+        160,
+      ),
+      trailerDescription: normalizeShortText(
+        body.trailerDescription,
+        existing.trailerDescription,
+        400,
+      ),
+      discordUrl:
+        'discordUrl' in body
+          ? validateOptionalHttpUrl(body.discordUrl, 'Đường dẫn Discord')
+          : existing.discordUrl,
+      facebookUrl:
+        'facebookUrl' in body
+          ? validateOptionalHttpUrl(body.facebookUrl, 'Đường dẫn Facebook')
+          : existing.facebookUrl,
+      youtubeUrl:
+        'youtubeUrl' in body
+          ? validateOptionalHttpUrl(body.youtubeUrl, 'Đường dẫn YouTube')
+          : existing.youtubeUrl,
+      updatedBy: opLabel,
+      updatedAt: nowIso,
+    };
+
+    const docFields: Record<string, unknown> = { ...nextConfig };
+    await this.firebase.commitWrites(
+      [
+        {
+          update: {
+            name: this.firebase.fullDocumentName(GAME_INFO_DOC_PATH),
+            fields: this.firebase.objectToFields(docFields),
+          },
+        },
+      ],
+      operator.authTokenForFirestore,
+    );
+    this.cachedReleaseConfig = {
+      expiresAt: Date.now() + RELEASE_CONFIG_CACHE_TTL_MS,
+      data: nextConfig,
+    };
+
+    if (
+      existing.trailerUrl &&
+      existing.trailerUrl !== nextConfig.trailerUrl
+    ) {
+      await this.r2.deleteTrailerObjectByUrl(existing.trailerUrl);
+    }
+
+    const activeChannels: string[] = [];
+    if (nextConfig.downloadPcUrl) activeChannels.push('PC');
+    if (nextConfig.downloadAndroidUrl) activeChannels.push('Android');
+    if (nextConfig.trailerUrl) activeChannels.push('Trailer');
+    const summaryText =
+      activeChannels.length > 0
+        ? `Đã cấu hình: ${activeChannels.join(', ')}`
+        : 'Chưa gắn link tải hoặc trailer';
+
+    await this.writeActivityLog(operator, {
+      action: 'UPDATE_RELEASE_CONFIG',
+      actionTitle: 'Cập nhật link tải game & trailer',
+      buildId: nextConfig.currentVersion || 'release-config',
+      fileCount: 0,
+      totalSizeBytes: 0,
+      details: `${summaryText} (Phiên bản ${nextConfig.currentVersion || 'mặc định'}).`,
+    });
+
+    return nextConfig;
   }
 
   private async getStoredBuildsCached(
