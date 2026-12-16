@@ -219,30 +219,6 @@ export default function LoginForm() {
     }
   };
 
-  const handleGuestSignIn = async () => {
-    soundEngine.playClick();
-    setLoading(true);
-    setToast(null);
-
-    try {
-      const user = await authService.loginAsGuest();
-      soundEngine.playCelestialChime();
-      showToast(
-        "success",
-        `Chào mừng ${user.username} tham gia trải nghiệm Veyra dưới tư cách Khách!`,
-        "Đăng Nhập Khách"
-      );
-
-      setTimeout(() => {
-        router.push("/");
-      }, 1500);
-    } catch (err: any) {
-      showToast("error", err?.message || "Không thể đăng nhập dạng Khách.", "Lỗi");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleSignOut = async () => {
     soundEngine.playClick();
     await authService.logout();
@@ -674,19 +650,6 @@ export default function LoginForm() {
                   />
                 </svg>
                 <span>Đăng nhập nhanh với Google</span>
-              </button>
-
-              {/* Guest Sign In */}
-              <button
-                type="button"
-                onClick={handleGuestSignIn}
-                disabled={loading}
-                className="w-full py-2.5 mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
-              >
-                <svg className="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                </svg>
-                <span>Trải nghiệm nhanh dưới dạng Khách (Chơi Ngay)</span>
               </button>
             </form>
           </>

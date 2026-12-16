@@ -10,7 +10,6 @@ import HeroSection from "@/components/home/HeroSection";
 import MilestoneSection from "@/components/home/MilestoneSection";
 import NewsSection from "@/components/home/NewsSection";
 import CharacterShowcase from "@/components/home/CharacterShowcase";
-import WorldSection from "@/components/home/WorldSection";
 import LeaderboardSection from "@/components/home/LeaderboardSection";
 import MediaGallery from "@/components/home/MediaGallery";
 import CommunitySection from "@/components/home/CommunitySection";
@@ -24,7 +23,7 @@ import {
   webGameService,
 } from "@/services/webGame.service";
 
-export default function HonkaiStarRailHome() {
+export default function ValkyriaOfVeyraHome() {
   // Global & Audio States
   const [bgmPlaying, setBgmPlaying] = useState(false);
   const [serverOnline, setServerOnline] = useState(true);
@@ -107,9 +106,6 @@ export default function HonkaiStarRailHome() {
 
       {/* Interactive 2.5D Characters Showcase */}
       <CharacterShowcase onOpenPlayModal={handleOpenGame} />
-
-      {/* World Expedition */}
-      <WorldSection />
 
       {/* Hall of Fame / Leaderboard */}
       <LeaderboardSection

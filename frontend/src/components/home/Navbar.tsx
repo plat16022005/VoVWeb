@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { label: "Trang Chủ", href: "/", isRoute: true, active: true },
   { label: "Tin Tức", href: "#news", isRoute: false },
   { label: "Valkyria", href: "#characters", isRoute: false },
-  { label: "Vùng Đất", href: "#worlds", isRoute: false },
+
   { label: "Bảng Chiến Tích", href: "#leaderboard", isRoute: false },
   { label: "Phúc Lợi", href: "#milestones", isRoute: false },
   { label: "Sự Kiện", href: "/events", isRoute: true },

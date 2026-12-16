@@ -534,6 +534,24 @@ describe('Analytics Module', () => {
       await expect(
         service.getPlayerAnalyticsDetail(adminOperator, 'missing-uid'),
       ).rejects.toThrow(NotFoundException);
+
+      store.set('Users/admin-1', {
+        UserId: 'admin-1',
+        Username: 'Admin',
+        Role: 'Admin',
+      });
+      store.set('Users/manager-1', {
+        UserId: 'manager-1',
+        Username: 'Manager',
+        Role: 'Manager',
+      });
+
+      await expect(
+        service.getPlayerAnalyticsDetail(adminOperator, 'admin-1'),
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        service.getPlayerAnalyticsDetail(adminOperator, 'manager-1'),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 

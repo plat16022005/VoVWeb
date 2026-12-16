@@ -74,8 +74,8 @@ describe("Admin Account & Auth Helpers (admin.service & auth.service)", () => {
     ];
 
     expect(computeAccountStatsFromList(mockList)).toEqual({
-      total: 4,
-      active: 3,
+      total: 2,
+      active: 1,
       banned: 1,
       admins: 2,
       pending: 0,
