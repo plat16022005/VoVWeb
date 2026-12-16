@@ -275,7 +275,7 @@ export default function CharacterShowcase({
           </div>
         )}
 
-        {/* Character Selector Bar (HoYoverse Avatar Tabs) */}
+        {/* Character Selector Bar (Avatar Tabs) */}
         {isLoading ? (
           <div className="flex items-center justify-center gap-3 sm:gap-6 mb-12 flex-wrap">
             {[...Array(6)].map((_, i) => (

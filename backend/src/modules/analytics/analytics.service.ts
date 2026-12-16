@@ -518,6 +518,12 @@ export class AnalyticsService {
     }
 
     const masterUser = this.firebase.docToObject(userDoc);
+    const rawRole = asString(masterUser.Role).trim().toLowerCase();
+    if (rawRole && rawRole !== 'player') {
+      throw new NotFoundException(
+        'Không tìm thấy hồ sơ người chơi trên hệ thống.',
+      );
+    }
     const requestedServer = this.validateServerId(serverId);
     const fallbackServer =
       this.validateServerId(asString(masterUser.LastServerId)) ||

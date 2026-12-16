@@ -207,23 +207,25 @@ function mapFirestoreDocToAccount(docId: string, data: any): AdminAccount {
 }
 
 export function computeAccountStatsFromList(list: AdminAccount[]) {
-  const total = list.length;
-  const active = list.filter((a) => a.status === "active").length;
-  const banned = list.filter((a) => a.status === "banned").length;
+  const playerAccounts = list.filter(
+    (a) => String(a.role || "").trim().toLowerCase() === "player"
+  );
+  const total = playerAccounts.length;
+  const active = playerAccounts.filter((a) => a.status === "active").length;
+  const banned = playerAccounts.filter((a) => a.status === "banned").length;
   const admins = list.filter(
     (a) => a.role === "Admin" || a.role === "Manager"
   ).length;
-  const pending = list.filter((a) => a.status === "pending").length;
+  const pending = playerAccounts.filter((a) => a.status === "pending").length;
 
-  // Tính chính xác số lượng tài khoản Người Chơi (Role === "Player") được tạo mới trong ngày hôm nay
+  // Tính chính xác số lượng tài khoản Người Chơi (Role === "Player" / "player") được tạo mới trong ngày hôm nay
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const startOfTodayMs = startOfToday.getTime();
 
-  const todayPlayers = list.filter((a) => {
-    const isPlayer = a.role === "Player";
+  const todayPlayers = playerAccounts.filter((a) => {
     const isToday = (a.createdAtTimestamp || 0) >= startOfTodayMs;
-    return isPlayer && isToday;
+    return isToday;
   }).length;
 
   return { total, active, banned, admins, pending, todayPlayers };

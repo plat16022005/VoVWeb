@@ -18,7 +18,7 @@ export default function Footer() {
           </div>
           <div>
             <div className="font-extrabold text-white font-[family-name:var(--font-rajdhani)] text-base tracking-wider uppercase">
-              VOV STUDIO • HOYOVERSE STYLE
+              VOV STUDIO
             </div>
             <div>Bản quyền trò chơi trực tuyến © 2026 Valkyria of Veyra.</div>
           </div>
