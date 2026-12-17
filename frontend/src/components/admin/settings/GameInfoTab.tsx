@@ -115,6 +115,14 @@ export default function GameInfoTab({
   const hasDirectVideoPreview =
     !youtubePreviewUrl && isSafeHttpUrl(formData.trailerUrl);
 
+  const normalizedForceVersion = (() => {
+    const cleaned = (formData.currentVersion || "").trim().replace(/^v/i, "").trim();
+    const match = /^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[\s\-+].*)?$/.exec(cleaned);
+    if (!match) return null;
+    const base = `${Number(match[1])}.${Number(match[2])}.${match[3] !== undefined ? Number(match[3]) : 0}`;
+    return match[4] !== undefined ? `${base}.${Number(match[4])}` : base;
+  })();
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* 1. Phiên bản Client */}
@@ -181,7 +189,7 @@ export default function GameInfoTab({
         </div>
 
         {/* Cờ Force Update */}
-        <div className="pt-2">
+        <div className="pt-2 space-y-2.5">
           <label className="flex items-center gap-3 cursor-pointer">
             <input
               type="checkbox"
@@ -201,6 +209,19 @@ export default function GameInfoTab({
               </span>
             </div>
           </label>
+
+          {formData.forceUpdate && (
+            <div
+              className={`ml-7 px-3.5 py-2 rounded-xl border text-xs font-mono ${normalizedForceVersion
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+                  : "bg-rose-500/10 border-rose-500/30 text-rose-200"
+                }`}
+            >
+              {normalizedForceVersion
+                ? `Sau khi lưu, Game Client phải đạt phiên bản tối thiểu ${normalizedForceVersion} mới có thể đăng nhập.`
+                : "Phiên bản hiện tại chưa đúng định dạng số (ví dụ: 1.0.4 hoặc v1.0.4) nên chưa thể bật bắt buộc cập nhật."}
+            </div>
+          )}
         </div>
       </div>
 
@@ -497,11 +518,10 @@ export default function GameInfoTab({
         <button
           type="submit"
           disabled={!isAdmin || saving || uploadingTrailer}
-          className={`px-6 py-2.5 rounded-xl font-bold font-mono text-xs uppercase tracking-wider flex items-center gap-2 transition-all shadow-lg ${
-            isAdmin && !saving && !uploadingTrailer
+          className={`px-6 py-2.5 rounded-xl font-bold font-mono text-xs uppercase tracking-wider flex items-center gap-2 transition-all shadow-lg ${isAdmin && !saving && !uploadingTrailer
               ? "bg-gradient-to-r from-[#3fe9d6] to-[#0ea5e9] text-[#060814] hover:shadow-[0_0_20px_rgba(63,233,214,0.5)] cursor-pointer"
               : "bg-slate-700/50 text-slate-400 cursor-not-allowed"
-          }`}
+            }`}
         >
           {saving ? (
             <>

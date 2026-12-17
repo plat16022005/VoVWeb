@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { GachaFirebaseService } from '../gacha/gacha-firebase.service.js';
+import {
+  type FirestoreBatchWrite,
+  GachaFirebaseService,
+} from '../gacha/gacha-firebase.service.js';
 import {
   GachaR2Service,
   WebGameStoredBuildSummary,
@@ -14,6 +17,8 @@ import type {
 const LOGS_PARENT_PATH = 'Logs/WebGame';
 const LOGS_COLLECTION_PATH = 'Logs/WebGame/Activities';
 const GAME_INFO_DOC_PATH = 'SystemConfig/gameInfo';
+const UNITY_GAME_INFO_DOC_PATH = 'GameInfo/Information';
+const DEFAULT_MIN_SUPPORTED_VERSION = '1.0.0';
 const STORED_BUILDS_CACHE_TTL_MS = 60_000;
 const RELEASE_CONFIG_CACHE_TTL_MS = 30_000;
 
@@ -115,6 +120,26 @@ function normalizeShortText(
 ): string {
   if (typeof raw !== 'string') return fallback;
   return raw.trim().slice(0, maxLength);
+}
+
+/**
+ * Chuẩn hóa chuỗi phiên bản sang định dạng số tương thích System.Version trong Unity C# (VD: "v1.0.4" -> "1.0.4").
+ */
+export function normalizeUnityVersion(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/^v/i, '').trim();
+  if (!cleaned) return null;
+  const match = /^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[\s\-+].*)?$/.exec(
+    cleaned,
+  );
+  if (!match) return null;
+  const major = String(Number(match[1]));
+  const minor = String(Number(match[2]));
+  const patch = match[3] !== undefined ? String(Number(match[3])) : '0';
+  if (match[4] !== undefined) {
+    return `${major}.${minor}.${patch}.${String(Number(match[4]))}`;
+  }
+  return `${major}.${minor}.${patch}`;
 }
 
 @Injectable()
@@ -406,18 +431,48 @@ export class WebGameService {
       updatedAt: nowIso,
     };
 
+    const normalizedVersion = normalizeUnityVersion(nextConfig.currentVersion);
+    if (nextConfig.forceUpdate && !normalizedVersion) {
+      throw new BadRequestException(
+        'Phiên bản game không hợp lệ (ví dụ: 1.0.4 hoặc v1.0.4) để bật Bắt Buộc Cập Nhật.',
+      );
+    }
+
     const docFields: Record<string, unknown> = { ...nextConfig };
-    await this.firebase.commitWrites(
-      [
-        {
-          update: {
-            name: this.firebase.fullDocumentName(GAME_INFO_DOC_PATH),
-            fields: this.firebase.objectToFields(docFields),
-          },
+    const writes: FirestoreBatchWrite[] = [
+      {
+        update: {
+          name: this.firebase.fullDocumentName(GAME_INFO_DOC_PATH),
+          fields: this.firebase.objectToFields(docFields),
         },
-      ],
-      operator.authTokenForFirestore,
-    );
+      },
+    ];
+
+    const unityFields: Record<string, unknown> = {};
+    const unityFieldPaths: string[] = [];
+    if (normalizedVersion) {
+      unityFields.Version = normalizedVersion;
+      unityFieldPaths.push('Version');
+    }
+    if (nextConfig.forceUpdate && normalizedVersion) {
+      unityFields.MinSupportedVersion = normalizedVersion;
+      unityFieldPaths.push('MinSupportedVersion');
+    } else if (existing.forceUpdate && !nextConfig.forceUpdate) {
+      unityFields.MinSupportedVersion = DEFAULT_MIN_SUPPORTED_VERSION;
+      unityFieldPaths.push('MinSupportedVersion');
+    }
+
+    if (unityFieldPaths.length > 0) {
+      writes.push({
+        update: {
+          name: this.firebase.fullDocumentName(UNITY_GAME_INFO_DOC_PATH),
+          fields: this.firebase.objectToFields(unityFields),
+        },
+        updateMask: { fieldPaths: unityFieldPaths },
+      });
+    }
+
+    await this.firebase.commitWrites(writes, operator.authTokenForFirestore);
     this.cachedReleaseConfig = {
       expiresAt: Date.now() + RELEASE_CONFIG_CACHE_TTL_MS,
       data: nextConfig,
@@ -438,6 +493,11 @@ export class WebGameService {
       activeChannels.length > 0
         ? `Đã cấu hình: ${activeChannels.join(', ')}`
         : 'Chưa gắn link tải hoặc trailer';
+    const forceNote = nextConfig.forceUpdate
+      ? ` · Bắt buộc cập nhật từ ${normalizedVersion}`
+      : existing.forceUpdate && !nextConfig.forceUpdate
+        ? ' · Đã tắt bắt buộc cập nhật'
+        : '';
 
     await this.writeActivityLog(operator, {
       action: 'UPDATE_RELEASE_CONFIG',
@@ -445,7 +505,7 @@ export class WebGameService {
       buildId: nextConfig.currentVersion || 'release-config',
       fileCount: 0,
       totalSizeBytes: 0,
-      details: `${summaryText} (Phiên bản ${nextConfig.currentVersion || 'mặc định'}).`,
+      details: `${summaryText} (Phiên bản ${nextConfig.currentVersion || 'mặc định'}${forceNote}).`,
     });
 
     return nextConfig;
