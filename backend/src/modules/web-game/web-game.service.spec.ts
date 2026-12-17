@@ -348,4 +348,114 @@ describe('WebGameService & WebGameController', () => {
     });
     expect(res.publicUrl).toBe('https://cdn.test/trailers/trailer_1.mp4');
   });
+
+  it('đồng bộ Version và MinSupportedVersion sang GameInfo/Information khi bật forceUpdate, và giữ nguyên phần còn lại với updateMask', async () => {
+    const { firebase, service } = createMocks();
+    firebase.getDocument.mockResolvedValueOnce({
+      name: 'SystemConfig/gameInfo',
+      data: {
+        currentVersion: 'v1.0.0',
+        forceUpdate: false,
+      },
+    });
+
+    const updated = await service.updateReleaseConfig(adminOperator, {
+      currentVersion: 'v1.0.6',
+      forceUpdate: true,
+    });
+
+    expect(updated.forceUpdate).toBe(true);
+    expect(firebase.commitWrites).toHaveBeenCalledTimes(1);
+    const writes = firebase.commitWrites.mock.calls[0][0];
+    expect(writes).toHaveLength(2);
+    expect(writes[0].update.name).toContain('/SystemConfig/gameInfo');
+    expect(writes[1]).toEqual({
+      update: {
+        name: 'projects/valkyria-of-verya/databases/(default)/documents/GameInfo/Information',
+        fields: {
+          Version: '1.0.6',
+          MinSupportedVersion: '1.0.6',
+        },
+      },
+      updateMask: {
+        fieldPaths: ['Version', 'MinSupportedVersion'],
+      },
+    });
+  });
+
+  it('mở khóa MinSupportedVersion về 1.0.0 khi tắt forceUpdate, và chỉ cập nhật Version khi forceUpdate vốn đang tắt', async () => {
+    const { firebase, service } = createMocks();
+
+    // Tắt forceUpdate từ trạng thái đang bật
+    firebase.getDocument.mockResolvedValueOnce({
+      name: 'SystemConfig/gameInfo',
+      data: {
+        currentVersion: 'v1.0.6',
+        forceUpdate: true,
+      },
+    });
+    await service.updateReleaseConfig(adminOperator, {
+      currentVersion: 'v1.0.6',
+      forceUpdate: false,
+    });
+
+    const disableWrites = firebase.commitWrites.mock.calls[0][0];
+    expect(disableWrites[1]).toEqual({
+      update: {
+        name: 'projects/valkyria-of-verya/databases/(default)/documents/GameInfo/Information',
+        fields: {
+          Version: '1.0.6',
+          MinSupportedVersion: '1.0.0',
+        },
+      },
+      updateMask: {
+        fieldPaths: ['Version', 'MinSupportedVersion'],
+      },
+    });
+
+    // Lưu bình thường khi forceUpdate vốn đang tắt -> chỉ cập nhật Version
+    firebase.getDocument.mockResolvedValueOnce({
+      name: 'SystemConfig/gameInfo',
+      data: {
+        currentVersion: 'v1.0.6',
+        forceUpdate: false,
+      },
+    });
+    await service.updateReleaseConfig(adminOperator, {
+      currentVersion: 'v1.0.7',
+      forceUpdate: false,
+    });
+
+    const normalWrites = firebase.commitWrites.mock.calls[1][0];
+    expect(normalWrites[1]).toEqual({
+      update: {
+        name: 'projects/valkyria-of-verya/databases/(default)/documents/GameInfo/Information',
+        fields: {
+          Version: '1.0.7',
+        },
+      },
+      updateMask: {
+        fieldPaths: ['Version'],
+      },
+    });
+  });
+
+  it('từ chối bật forceUpdate nếu phiên bản không đúng định dạng số và không ghi Firestore', async () => {
+    const { firebase, service } = createMocks();
+    firebase.getDocument.mockResolvedValueOnce({
+      name: 'SystemConfig/gameInfo',
+      data: {
+        currentVersion: 'v1.0.0',
+        forceUpdate: false,
+      },
+    });
+
+    await expect(
+      service.updateReleaseConfig(adminOperator, {
+        currentVersion: 'invalid-ver',
+        forceUpdate: true,
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(firebase.commitWrites).not.toHaveBeenCalled();
+  });
 });
