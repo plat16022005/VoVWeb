@@ -760,7 +760,7 @@ export const adminService = {
       existingMap.set(d.id, {
         isEnabled: data.IsEnabled !== false,
         subPermissions: Array.isArray(data.SubPermissions)
-          ? [...data.SubPermissions].map(String).sort()
+          ? [...data.SubPermissions].map(String).sort((a, b) => a.localeCompare(b))
           : [],
       });
     });
@@ -774,7 +774,7 @@ export const adminService = {
       if (isGroupEnabled) {
         const subPerms = permissionsData.permissions
           .filter((p) => group.subPermissions.some((sp) => sp.id === p))
-          .sort();
+          .sort((a, b) => a.localeCompare(b));
         const isUnchanged =
           prev !== undefined &&
           prev.isEnabled === true &&

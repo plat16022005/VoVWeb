@@ -44,120 +44,53 @@ interface LogCategoryGroup {
   }[];
 }
 
+const LOG_GROUP_NAMES = [
+  "Người Dùng & Quyền Hạn",
+  "Nội Dung & Pháp Lý",
+  "Dữ Liệu Game & Chiến Binh",
+  "Hạ Tầng & Hỗ Trợ Người Chơi",
+] as const;
+
+const LOG_TAB_SPEC = `
+0|accounts|Quản Lý Tài Khoản|User Audit|Khóa vi phạm, mở khóa, reset pass, đổi vai trò người chơi
+1|terms|Điều Khoản Dịch Vụ|Terms Audit|Xuất bản phiên bản điều khoản, số lượng mục quy định
+1|policy|Chính Sách Bảo Mật|Policy Audit|Sửa đổi chính sách dữ liệu, bảo mật và quyền riêng tư
+1|blogs|Quản Lý Blog & Tin Tức|Blog Audit|Thao tác tạo, sửa, xuất bản, gỡ và xóa bài viết tin tức
+2|gamedata|Dữ Liệu Game|Game Data Audit|Thao tác khởi tạo, sửa chỉ số, cập nhật hồ sơ & xóa nhân vật
+2|gacha|Banner Gacha|Gacha Audit|Tạo mùa, kích hoạt mùa, cấu hình tỷ lệ quay, Pity & pool Banner Gacha
+2|items|Kho Vật Phẩm & Trang Bị|Item Audit|Khởi tạo, điều chỉnh chỉ số trang bị, đồng bộ mẫu & gỡ bỏ vật phẩm game
+2|events|Sự Kiện & Minigame|Event Audit|Tạo sự kiện, tải bản build Unity (.zip), cập nhật layout (.html) & phần thưởng
+2|giftcodes|Mã Quà Tặng (Giftcode)|Giftcode Audit|Tạo mã quà tặng, sinh lô hàng loạt, cấu hình gói thưởng, khóa & xóa mã
+3|servers|Hạ Tầng & Máy Chủ|Server Audit|Bảo trì toàn cục hệ thống, cấu hình bảo trì từng cụm server
+3|webgame|Game WebGL|WebGL Audit|Lịch sử tải lên, kích hoạt phát hành bản build Unity WebGL & các bản lưu trước đây
+3|mail|Hòm Thư & Hỗ Trợ Người Chơi|Mailbox Audit|Gửi thư toàn server, đền bù báo lỗi cá nhân, đính kèm quà & thu hồi thư
+3|playerdata|Dữ Liệu & Túi Đồ Người Chơi|Inventory Audit|Kiểm tra túi đồ, thu hồi và xóa vật phẩm / trang bị của người chơi theo máy chủ
+3|tickets|Phiếu Báo Lỗi & Hỗ Trợ|Ticket Audit|Tiếp nhận, đổi ưu tiên, chuyển giao, xử lý và đóng phiếu hỗ trợ của người chơi
+`.trim();
+
+const LOG_CATEGORIES: LogCategoryGroup[] = LOG_GROUP_NAMES.map((groupName) => ({
+  groupName,
+  tabs: [],
+}));
+
+for (const line of LOG_TAB_SPEC.split("\n")) {
+  const [groupIdx, id, label, badge, description] = line.split("|");
+  LOG_CATEGORIES[Number(groupIdx)].tabs.push({
+    id: id as ActiveLogTab,
+    label,
+    badge,
+    description,
+  });
+}
+
+const ALL_LOG_TABS = LOG_CATEGORIES.flatMap((c) => c.tabs);
+
 export default function AdminLogsView() {
   const [activeTab, setActiveTab] = useState<ActiveLogTab>("accounts");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  const categories: LogCategoryGroup[] = [
-    {
-      groupName: "Người Dùng & Quyền Hạn",
-      tabs: [
-        {
-          id: "accounts",
-          label: "Quản Lý Tài Khoản",
-          badge: "User Audit",
-          description: "Khóa vi phạm, mở khóa, reset pass, đổi vai trò người chơi",
-        },
-      ],
-    },
-    {
-      groupName: "Nội Dung & Pháp Lý",
-      tabs: [
-        {
-          id: "terms",
-          label: "Điều Khoản Dịch Vụ",
-          badge: "Terms Audit",
-          description: "Xuất bản phiên bản điều khoản, số lượng mục quy định",
-        },
-        {
-          id: "policy",
-          label: "Chính Sách Bảo Mật",
-          badge: "Policy Audit",
-          description: "Sửa đổi chính sách dữ liệu, bảo mật và quyền riêng tư",
-        },
-        {
-          id: "blogs",
-          label: "Quản Lý Blog & Tin Tức",
-          badge: "Blog Audit",
-          description: "Thao tác tạo, sửa, xuất bản, gỡ và xóa bài viết tin tức",
-        },
-      ],
-    },
-    {
-      groupName: "Dữ Liệu Game & Chiến Binh",
-      tabs: [
-        {
-          id: "gamedata",
-          label: "Dữ Liệu Game",
-          badge: "Game Data Audit",
-          description: "Thao tác khởi tạo, sửa chỉ số, cập nhật hồ sơ & xóa nhân vật",
-        },
-        {
-          id: "gacha",
-          label: "Banner Gacha",
-          badge: "Gacha Audit",
-          description: "Tạo mùa, kích hoạt mùa, cấu hình tỷ lệ quay, Pity & pool Banner Gacha",
-        },
-        {
-          id: "items",
-          label: "Kho Vật Phẩm & Trang Bị",
-          badge: "Item Audit",
-          description: "Khởi tạo, điều chỉnh chỉ số trang bị, đồng bộ mẫu & gỡ bỏ vật phẩm game",
-        },
-        {
-          id: "events",
-          label: "Sự Kiện & Minigame",
-          badge: "Event Audit",
-          description: "Tạo sự kiện, tải bản build Unity (.zip), cập nhật layout (.html) & phần thưởng",
-        },
-        {
-          id: "giftcodes",
-          label: "Mã Quà Tặng (Giftcode)",
-          badge: "Giftcode Audit",
-          description: "Tạo mã quà tặng, sinh lô hàng loạt, cấu hình gói thưởng, khóa & xóa mã",
-        },
-      ],
-    },
-    {
-      groupName: "Hạ Tầng & Hỗ Trợ Người Chơi",
-      tabs: [
-        {
-          id: "servers",
-          label: "Hạ Tầng & Máy Chủ",
-          badge: "Server Audit",
-          description: "Bảo trì toàn cục hệ thống, cấu hình bảo trì từng cụm server",
-        },
-        {
-          id: "webgame",
-          label: "Game WebGL",
-          badge: "WebGL Audit",
-          description: "Lịch sử tải lên, kích hoạt phát hành bản build Unity WebGL & các bản lưu trước đây",
-        },
-        {
-          id: "mail",
-          label: "Hòm Thư & Hỗ Trợ Người Chơi",
-          badge: "Mailbox Audit",
-          description: "Gửi thư toàn server, đền bù báo lỗi cá nhân, đính kèm quà & thu hồi thư",
-        },
-        {
-          id: "playerdata",
-          label: "Dữ Liệu & Túi Đồ Người Chơi",
-          badge: "Inventory Audit",
-          description: "Kiểm tra túi đồ, thu hồi và xóa vật phẩm / trang bị của người chơi theo máy chủ",
-        },
-        {
-          id: "tickets",
-          label: "Phiếu Báo Lỗi & Hỗ Trợ",
-          badge: "Ticket Audit",
-          description: "Tiếp nhận, đổi ưu tiên, chuyển giao, xử lý và đóng phiếu hỗ trợ của người chơi",
-        },
-      ],
-    },
-  ];
-
-  const allTabs = categories.flatMap((c) => c.tabs);
-  const currentTabInfo = allTabs.find((t) => t.id === activeTab) || allTabs[0];
+  const currentTabInfo = ALL_LOG_TABS.find((t) => t.id === activeTab) || ALL_LOG_TABS[0];
 
   return (
     <div className="relative min-h-screen w-full bg-[#04050d] text-white flex overflow-x-hidden">
@@ -267,11 +200,11 @@ export default function AdminLogsView() {
                     <div className="absolute right-0 mt-2 w-72 sm:w-84 rounded-2xl bg-[#080c24] border border-[#3fe9d6]/50 shadow-[0_25px_70px_rgba(0,0,0,0.95)] p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
                       <div className="px-3 py-2 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 border-b border-white/10 flex items-center justify-between">
                         <span>Chọn Phân Hệ Tra Cứu</span>
-                        <span className="text-[#3fe9d6] font-bold">{allTabs.length} Phân Hệ</span>
+                        <span className="text-[#3fe9d6] font-bold">{ALL_LOG_TABS.length} Phân Hệ</span>
                       </div>
 
                       <div className="max-h-80 overflow-y-auto space-y-3 p-1 mt-1 custom-scrollbar">
-                        {categories.map((category) => (
+                        {LOG_CATEGORIES.map((category) => (
                           <div key={category.groupName} className="space-y-1">
                             <div className="px-2 pt-1 text-[10px] font-mono font-semibold uppercase text-slate-500">
                               {category.groupName}
@@ -323,7 +256,7 @@ export default function AdminLogsView() {
 
           {/* Sub-Tabs Navigation theo từng Phân Hệ - Bố cục lưới cân đối 4 cột */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 relative z-0">
-            {allTabs.map((tab) => {
+            {ALL_LOG_TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
                 <button

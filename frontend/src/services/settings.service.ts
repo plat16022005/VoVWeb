@@ -202,207 +202,165 @@ export const DEFAULT_POLICY_LIST: TermItem[] = [
 
 const SYSTEM_CONFIG_COL = "SystemConfig";
 
+interface LegalDocSpec {
+  docName: "Terms" | "Policy";
+  logSubcollection: "Term" | "Policy";
+  idPrefix: "term" | "policy";
+  action: "UPDATE_TERMS" | "UPDATE_POLICY";
+  logTitle: string;
+  defaultNote: string;
+  label: string;
+  defaultList: TermItem[];
+}
+
+const TERMS_DOC_SPEC: LegalDocSpec = {
+  docName: "Terms",
+  logSubcollection: "Term",
+  idPrefix: "term",
+  action: "UPDATE_TERMS",
+  logTitle: "Cập nhật Điều Khoản Dịch Vụ",
+  defaultNote: "Cập nhật điều khoản dịch vụ",
+  label: "Terms",
+  defaultList: DEFAULT_TERMS_LIST,
+};
+
+const POLICY_DOC_SPEC: LegalDocSpec = {
+  docName: "Policy",
+  logSubcollection: "Policy",
+  idPrefix: "policy",
+  action: "UPDATE_POLICY",
+  logTitle: "Cập nhật Chính Sách & Quyền Riêng Tư",
+  defaultNote: "Cập nhật chính sách dịch vụ",
+  label: "Policy",
+  defaultList: DEFAULT_POLICY_LIST,
+};
+
+async function getLegalDocumentList(spec: LegalDocSpec): Promise<TermItem[]> {
+  if (!db) return spec.defaultList;
+  try {
+    const snap = await getDoc(doc(db, "GameConfig", spec.docName));
+    if (snap.exists()) {
+      const data = snap.data();
+      const items: TermItem[] = [];
+      Object.keys(data).forEach((key) => {
+        const val = data[key];
+        if (val && typeof val === "object" && ("Title" in val || "Content" in val)) {
+          items.push({
+            id: key,
+            Title: typeof val.Title === "string" ? val.Title : "",
+            Content: typeof val.Content === "string" ? val.Content : "",
+          });
+        }
+      });
+      items.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" }));
+      if (items.length > 0) return items;
+    }
+    return spec.defaultList;
+  } catch (err) {
+    console.warn(`Lỗi đọc cấu hình ${spec.label} từ GameConfig/${spec.docName}, dùng mặc định:`, err);
+    return spec.defaultList;
+  }
+}
+
+async function getLegalDocumentHistory(spec: LegalDocSpec): Promise<TermHistoryLog[]> {
+  if (!db) return [];
+  try {
+    const q = query(
+      collection(db, "Logs", "Term&Policy", spec.logSubcollection),
+      orderBy("timestamp", "desc"),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    const list: TermHistoryLog[] = [];
+    snap.forEach((d) => {
+      const data = d.data();
+      list.push({
+        id: d.id,
+        version: data.version || "1.0",
+        note: data.note || "",
+        updatedBy: data.updatedBy || "Admin",
+        updatedAt: data.updatedAt || "",
+        timestamp: data.timestamp || 0,
+        termCount: data.termCount || 0,
+      });
+    });
+    return list;
+  } catch (err) {
+    console.warn(`Lỗi đọc nhật ký từ Logs/Term&Policy/${spec.logSubcollection}:`, err);
+    return [];
+  }
+}
+
+async function saveLegalDocumentList(
+  spec: LegalDocSpec,
+  items: TermItem[],
+  meta?: { version: string; note: string; updatedBy?: string }
+): Promise<void> {
+  if (!db) throw new Error("Chưa kết nối được Firebase Firestore.");
+  const docRef = doc(db, "GameConfig", spec.docName);
+  const payload: Record<string, { Title: string; Content: string }> = {};
+
+  items.forEach((item, index) => {
+    const cleanId = `${spec.idPrefix}${String(index + 1).padStart(2, "0")}`;
+    payload[cleanId] = {
+      Title: item.Title || "",
+      Content: item.Content || "",
+    };
+  });
+
+  await setDoc(docRef, payload);
+
+  if (meta) {
+    try {
+      const logId = `${spec.idPrefix}_${Date.now()}`;
+      const logDocRef = doc(db, "Logs", "Term&Policy", spec.logSubcollection, logId);
+      await setDoc(logDocRef, {
+        action: spec.action,
+        title: spec.logTitle,
+        version: meta.version || "v1.0",
+        note: meta.note || spec.defaultNote,
+        updatedBy: meta.updatedBy || auth?.currentUser?.email || "Admin",
+        updatedAt: new Date().toLocaleString("vi-VN"),
+        timestamp: Date.now(),
+        termCount: items.length,
+      });
+    } catch (hErr) {
+      console.warn(`Lưu nhật ký vào Logs/Term&Policy/${spec.logSubcollection} không thành công:`, hErr);
+    }
+  }
+}
+
 export const settingsService = {
-  // ==========================================
   // 1. Quản lý Điều khoản dịch vụ (GameConfig / Terms)
-  // ==========================================
-  async getTermsList(): Promise<TermItem[]> {
-    if (!db) return DEFAULT_TERMS_LIST;
-    try {
-      const snap = await getDoc(doc(db, "GameConfig", "Terms"));
-      if (snap.exists()) {
-        const data = snap.data();
-        const items: TermItem[] = [];
-        Object.keys(data).forEach((key) => {
-          const val = data[key];
-          if (val && typeof val === "object" && ("Title" in val || "Content" in val)) {
-            items.push({
-              id: key,
-              Title: typeof val.Title === "string" ? val.Title : "",
-              Content: typeof val.Content === "string" ? val.Content : "",
-            });
-          }
-        });
-        // Sắp xếp tự nhiên theo id: term01, term02, term03...
-        items.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" }));
-        if (items.length > 0) return items;
-      }
-      return DEFAULT_TERMS_LIST;
-    } catch (err) {
-      console.warn("Lỗi đọc cấu hình Terms từ GameConfig/Terms, dùng mặc định:", err);
-      return DEFAULT_TERMS_LIST;
-    }
+  getTermsList(): Promise<TermItem[]> {
+    return getLegalDocumentList(TERMS_DOC_SPEC);
   },
 
-  async getTermsHistory(): Promise<TermHistoryLog[]> {
-    if (!db) return [];
-    try {
-      const q = query(
-        collection(db, "Logs", "Term&Policy", "Term"),
-        orderBy("timestamp", "desc"),
-        limit(30)
-      );
-      const snap = await getDocs(q);
-      const list: TermHistoryLog[] = [];
-      snap.forEach((d) => {
-        const data = d.data();
-        list.push({
-          id: d.id,
-          version: data.version || "1.0",
-          note: data.note || "",
-          updatedBy: data.updatedBy || "Admin",
-          updatedAt: data.updatedAt || "",
-          timestamp: data.timestamp || 0,
-          termCount: data.termCount || 0,
-        });
-      });
-      return list;
-    } catch (err) {
-      console.warn("Lỗi đọc nhật ký từ Logs/Term&Policy/Term:", err);
-      return [];
-    }
+  getTermsHistory(): Promise<TermHistoryLog[]> {
+    return getLegalDocumentHistory(TERMS_DOC_SPEC);
   },
 
-  async saveTermsList(
+  saveTermsList(
     items: TermItem[],
     meta?: { version: string; note: string; updatedBy?: string }
   ): Promise<void> {
-    if (!db) throw new Error("Chưa kết nối được Firebase Firestore.");
-    const docRef = doc(db, "GameConfig", "Terms");
-    const payload: Record<string, { Title: string; Content: string }> = {};
-
-    items.forEach((item, index) => {
-      // Tự động chuẩn hóa mã theo đúng thứ tự mảng: term01, term02... để bảo toàn 100% thứ tự
-      const cleanId = `term${String(index + 1).padStart(2, "0")}`;
-      payload[cleanId] = {
-        Title: item.Title || "",
-        Content: item.Content || "",
-      };
-    });
-
-    // 1. Ghi đè toàn bộ tài liệu Terms
-    await setDoc(docRef, payload);
-
-    // 2. Ghi nhật ký vào Logs/Term&Policy/Term
-    if (meta) {
-      try {
-        const logId = `term_${Date.now()}`;
-        const logDocRef = doc(db, "Logs", "Term&Policy", "Term", logId);
-        await setDoc(logDocRef, {
-          action: "UPDATE_TERMS",
-          title: "Cập nhật Điều Khoản Dịch Vụ",
-          version: meta.version || "v1.0",
-          note: meta.note || "Cập nhật điều khoản dịch vụ",
-          updatedBy: meta.updatedBy || auth?.currentUser?.email || "Admin",
-          updatedAt: new Date().toLocaleString("vi-VN"),
-          timestamp: Date.now(),
-          termCount: items.length,
-        });
-      } catch (hErr) {
-        console.warn("Lưu nhật ký vào Logs/Term&Policy/Term không thành công:", hErr);
-      }
-    }
+    return saveLegalDocumentList(TERMS_DOC_SPEC, items, meta);
   },
 
-  // ==========================================
   // 2. Quản lý Chính Sách & Quyền Riêng Tư (GameConfig / Policy)
-  // ==========================================
-  async getPolicyList(): Promise<TermItem[]> {
-    if (!db) return DEFAULT_POLICY_LIST;
-    try {
-      const snap = await getDoc(doc(db, "GameConfig", "Policy"));
-      if (snap.exists()) {
-        const data = snap.data();
-        const items: TermItem[] = [];
-        Object.keys(data).forEach((key) => {
-          const val = data[key];
-          if (val && typeof val === "object" && ("Title" in val || "Content" in val)) {
-            items.push({
-              id: key,
-              Title: typeof val.Title === "string" ? val.Title : "",
-              Content: typeof val.Content === "string" ? val.Content : "",
-            });
-          }
-        });
-        // Sắp xếp tự nhiên theo id: policy01, policy02...
-        items.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" }));
-        if (items.length > 0) return items;
-      }
-      return DEFAULT_POLICY_LIST;
-    } catch (err) {
-      console.warn("Lỗi đọc cấu hình Policy từ GameConfig/Policy, dùng mặc định:", err);
-      return DEFAULT_POLICY_LIST;
-    }
+  getPolicyList(): Promise<TermItem[]> {
+    return getLegalDocumentList(POLICY_DOC_SPEC);
   },
 
-  async getPolicyHistory(): Promise<TermHistoryLog[]> {
-    if (!db) return [];
-    try {
-      const q = query(
-        collection(db, "Logs", "Term&Policy", "Policy"),
-        orderBy("timestamp", "desc"),
-        limit(30)
-      );
-      const snap = await getDocs(q);
-      const list: TermHistoryLog[] = [];
-      snap.forEach((d) => {
-        const data = d.data();
-        list.push({
-          id: d.id,
-          version: data.version || "1.0",
-          note: data.note || "",
-          updatedBy: data.updatedBy || "Admin",
-          updatedAt: data.updatedAt || "",
-          timestamp: data.timestamp || 0,
-          termCount: data.termCount || 0,
-        });
-      });
-      return list;
-    } catch (err) {
-      console.warn("Lỗi đọc nhật ký từ Logs/Term&Policy/Policy:", err);
-      return [];
-    }
+  getPolicyHistory(): Promise<TermHistoryLog[]> {
+    return getLegalDocumentHistory(POLICY_DOC_SPEC);
   },
 
-  async savePolicyList(
+  savePolicyList(
     items: TermItem[],
     meta?: { version: string; note: string; updatedBy?: string }
   ): Promise<void> {
-    if (!db) throw new Error("Chưa kết nối được Firebase Firestore.");
-    const docRef = doc(db, "GameConfig", "Policy");
-    const payload: Record<string, { Title: string; Content: string }> = {};
-
-    items.forEach((item, index) => {
-      // Tự động chuẩn hóa mã theo đúng thứ tự mảng: policy01, policy02... để bảo toàn 100% thứ tự
-      const cleanId = `policy${String(index + 1).padStart(2, "0")}`;
-      payload[cleanId] = {
-        Title: item.Title || "",
-        Content: item.Content || "",
-      };
-    });
-
-    // 1. Ghi đè toàn bộ tài liệu Policy
-    await setDoc(docRef, payload);
-
-    // 2. Ghi nhật ký vào Logs/Term&Policy/Policy
-    if (meta) {
-      try {
-        const logId = `policy_${Date.now()}`;
-        const logDocRef = doc(db, "Logs", "Term&Policy", "Policy", logId);
-        await setDoc(logDocRef, {
-          action: "UPDATE_POLICY",
-          title: "Cập nhật Chính Sách & Quyền Riêng Tư",
-          version: meta.version || "v1.0",
-          note: meta.note || "Cập nhật chính sách dịch vụ",
-          updatedBy: meta.updatedBy || auth?.currentUser?.email || "Admin",
-          updatedAt: new Date().toLocaleString("vi-VN"),
-          timestamp: Date.now(),
-          termCount: items.length,
-        });
-      } catch (hErr) {
-        console.warn("Lưu nhật ký vào Logs/Term&Policy/Policy không thành công:", hErr);
-      }
-    }
+    return saveLegalDocumentList(POLICY_DOC_SPEC, items, meta);
   },
 
   // Phương thức tương thích ngược getTerms

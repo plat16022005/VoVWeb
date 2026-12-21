@@ -8,6 +8,16 @@ import {
 } from "@/services/playerData.service";
 import { getItemRarityMeta } from "@/services/itemConfig.service";
 import { soundEngine } from "@/services/audio.service";
+import {
+  AuditLogActorCell,
+  AuditLogFilterBar,
+  AuditLogKpiGrid,
+  AuditLogTableShell,
+  csvEscape,
+  downloadAuditLogsCsv,
+  formatAuditTimestamp,
+  parseFilterOptions,
+} from "./AuditLogTableChrome";
 
 type ActionFilter = "ALL" | PlayerDataLogAction;
 
@@ -43,6 +53,19 @@ const ACTION_CONFIG: Record<
     dotColor: "bg-purple-400",
   },
 };
+
+const FILTER_OPTIONS = parseFilterOptions<ActionFilter>(
+  "ALL:Tất Cả|REVOKE_INVENTORY_ITEM:Thu Hồi Một Phần|CLEAR_INVENTORY_ITEM:Xóa Toàn Bộ Vật Phẩm|REVOKE_EQUIPMENT:Thu Hồi Trang Bị"
+);
+
+const TABLE_COLUMNS = [
+  "Thời Gian",
+  "Hành Động",
+  "Nhân Vật & Máy Chủ",
+  "Vật Phẩm & Biến Động",
+  "Lý Do & Chi Tiết",
+  "Người Thực Hiện",
+];
 
 export default function PlayerDataLogsTable() {
   const [logs, setLogs] = useState<PlayerDataActivityLog[]>([]);
@@ -109,19 +132,7 @@ export default function PlayerDataLogsTable() {
     });
   }, [logs, searchQuery, actionFilter]);
 
-  const formatTimestamp = (tsOrIso: number | string) => {
-    if (!tsOrIso) return "N/A";
-    const d = new Date(tsOrIso);
-    if (Number.isNaN(d.getTime())) return String(tsOrIso);
-    return d.toLocaleString("vi-VN", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  };
+  const formatTimestamp = formatAuditTimestamp;
 
   const handleExportCSV = () => {
     soundEngine.playClick();
@@ -146,158 +157,55 @@ export default function PlayerDataLogsTable() {
         formatTimestamp(log.createdAt || log.timestamp),
         actionMeta.label,
         log.serverId,
-        `"${(log.targetInGameName || "").replace(/"/g, '""')}"`,
-        `"${(log.targetUsername || "").replace(/"/g, '""')}"`,
-        `"${(log.itemName || log.itemId).replace(/"/g, '""')}"`,
+        csvEscape(log.targetInGameName),
+        csvEscape(log.targetUsername),
+        csvEscape(log.itemName || log.itemId),
         log.revokedQuantity,
         log.remainingQuantity,
-        `"${(log.reason || "").replace(/"/g, '""')}"`,
-        `"${(log.performedBy || "").replace(/"/g, '""')}"`,
+        csvEscape(log.reason),
+        csvEscape(log.performedBy),
         log.performedByRole || "Admin",
-      ].join(",");
+      ];
     });
 
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute(
-      "download",
-      `vov_player_inventory_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadAuditLogsCsv("vov_player_inventory_audit_logs", headers, rows);
   };
 
   return (
     <div className="space-y-6">
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-[#0b102b]/80 border border-white/10">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-            Tổng Lượt Thu Hồi
-          </p>
-          <p className="text-2xl font-bold text-white font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.total}
-          </p>
-        </div>
-        <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-amber-300/80">
-            Thu Hồi Một Phần
-          </p>
-          <p className="text-2xl font-bold text-amber-300 font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.partialRevoke}
-          </p>
-        </div>
-        <div className="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-rose-300/80">
-            Xóa Toàn Bộ Vật Phẩm
-          </p>
-          <p className="text-2xl font-bold text-rose-300 font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.fullClear}
-          </p>
-        </div>
-        <div className="p-4 rounded-2xl bg-purple-500/5 border border-purple-500/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-purple-300/80">
-            Thu Hồi Trang Bị Động
-          </p>
-          <p className="text-2xl font-bold text-purple-300 font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.equipRevoke}
-          </p>
-        </div>
-      </div>
+      <AuditLogKpiGrid
+        columnsClass="grid-cols-2 md:grid-cols-4"
+        items={[
+          { label: "Tổng Lượt Thu Hồi", value: stats.total, cardClassName: "bg-[#0b102b]/80 border-white/10", labelClassName: "text-slate-400", valueClassName: "text-white" },
+          { label: "Thu Hồi Một Phần", value: stats.partialRevoke, cardClassName: "bg-amber-500/5 border-amber-500/20", labelClassName: "text-amber-300/80", valueClassName: "text-amber-300" },
+          { label: "Xóa Toàn Bộ Vật Phẩm", value: stats.fullClear, cardClassName: "bg-rose-500/5 border-rose-500/20", labelClassName: "text-rose-300/80", valueClassName: "text-rose-300" },
+          { label: "Thu Hồi Trang Bị Động", value: stats.equipRevoke, cardClassName: "bg-purple-500/5 border-purple-500/20", labelClassName: "text-purple-300/80", valueClassName: "text-purple-300" },
+        ]}
+      />
 
-      {/* Filter & Search Bar */}
-      <div className="p-4 rounded-2xl bg-[#0b102b]/80 border border-white/10 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { id: "ALL", label: "Tất Cả" },
-              { id: "REVOKE_INVENTORY_ITEM", label: "Thu Hồi Một Phần" },
-              { id: "CLEAR_INVENTORY_ITEM", label: "Xóa Toàn Bộ Vật Phẩm" },
-              { id: "REVOKE_EQUIPMENT", label: "Thu Hồi Trang Bị" },
-            ] as { id: ActionFilter; label: string }[]
-          ).map((btn) => (
-            <button
-              key={btn.id}
-              type="button"
-              onClick={() => {
-                soundEngine.playClick();
-                setActionFilter(btn.id);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border ${
-                actionFilter === btn.id
-                  ? "bg-[#3fe9d6]/20 text-[#3fe9d6] border-[#3fe9d6]/40"
-                  : "bg-white/5 text-slate-400 border-white/10 hover:text-white"
-              }`}
-            >
-              {btn.label}
-            </button>
-          ))}
-        </div>
+      <AuditLogFilterBar
+        filters={FILTER_OPTIONS}
+        activeFilter={actionFilter}
+        onSelectFilter={setActionFilter}
+        activeButtonClass="bg-[#3fe9d6]/20 text-[#3fe9d6] border-[#3fe9d6]/40"
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Tìm theo tên nhân vật, vật phẩm, máy chủ, lý do..."
+        onRefresh={reloadLogs}
+        onExportCsv={handleExportCSV}
+        exportDisabled={filteredLogs.length === 0}
+      />
 
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm theo tên nhân vật, vật phẩm, máy chủ, lý do..."
-            className="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-[#060919] border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#3fe9d6] font-sans"
-          />
-          <button
-            type="button"
-            onClick={reloadLogs}
-            className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-slate-300 cursor-pointer"
-          >
-            Làm Mới
-          </button>
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            disabled={filteredLogs.length === 0}
-            className="px-3.5 py-2 rounded-xl bg-[#3fe9d6]/15 hover:bg-[#3fe9d6]/25 border border-[#3fe9d6]/30 text-xs font-mono font-bold text-[#3fe9d6] cursor-pointer disabled:opacity-40"
-          >
-            Xuất CSV
-          </button>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="rounded-2xl bg-[#090d24]/90 border border-white/10 overflow-hidden">
-        {loading ? (
-          <div className="py-16 text-center space-y-3">
-            <div className="w-8 h-8 border-2 border-[#3fe9d6] border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-slate-400 uppercase tracking-widest">
-              Đang tải nhật ký kiểm toán dữ liệu &amp; túi đồ người chơi...
-            </p>
-          </div>
-        ) : filteredLogs.length === 0 ? (
-          <div className="py-16 text-center space-y-2">
-            <p className="text-sm font-bold text-white font-[family-name:var(--font-rajdhani)] uppercase">
-              Chưa Có Bản Ghi Thu Hồi Vật Phẩm Người Chơi
-            </p>
-            <p className="text-xs text-slate-400 font-sans max-w-md mx-auto">
-              Mọi thao tác xóa hoặc thu hồi vật phẩm, trang bị trong túi đồ người chơi trên các cụm máy chủ sẽ được ghi nhận tự động tại đây.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#060919]/90 border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                  <th className="py-3.5 px-4">Thời Gian</th>
-                  <th className="py-3.5 px-4">Hành Động</th>
-                  <th className="py-3.5 px-4">Nhân Vật &amp; Máy Chủ</th>
-                  <th className="py-3.5 px-4">Vật Phẩm &amp; Biến Động</th>
-                  <th className="py-3.5 px-4">Lý Do &amp; Chi Tiết</th>
-                  <th className="py-3.5 px-4 text-right">Người Thực Hiện</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-xs">
-                {filteredLogs.map((log) => {
+      <AuditLogTableShell
+        loading={loading}
+        isEmpty={filteredLogs.length === 0}
+        loadingText="Đang tải nhật ký kiểm toán dữ liệu & túi đồ người chơi..."
+        emptyTitle="Chưa Có Bản Ghi Thu Hồi Vật Phẩm Người Chơi"
+        emptyDescription="Mọi thao tác xóa hoặc thu hồi vật phẩm, trang bị trong túi đồ người chơi trên các cụm máy chủ sẽ được ghi nhận tự động tại đây."
+        columns={TABLE_COLUMNS}
+        alignLastRight
+      >
+        {filteredLogs.map((log) => {
                   const actionMeta = ACTION_CONFIG[log.action] || {
                     label: log.action,
                     badgeBg: "bg-slate-500/15",
@@ -362,22 +270,14 @@ export default function PlayerDataLogsTable() {
                           {log.details}
                         </p>
                       </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="font-bold text-white">
-                          {log.performedBy}
-                        </div>
-                        <div className="text-[10px] font-mono uppercase text-amber-300/80">
-                          {log.performedByRole || "Admin"}
-                        </div>
-                      </td>
+                      <AuditLogActorCell
+                        performedBy={log.performedBy}
+                        performedByRole={log.performedByRole}
+                      />
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      </AuditLogTableShell>
     </div>
   );
 }

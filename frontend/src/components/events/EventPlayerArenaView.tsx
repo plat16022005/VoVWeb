@@ -53,6 +53,15 @@ function formatShortDate(iso?: string): string {
   });
 }
 
+function getIframeTargetOrigin(): string {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api";
+  try {
+    return new URL(apiUrl).origin;
+  } catch {
+    return typeof window !== "undefined" ? window.location.origin : "";
+  }
+}
+
 export default function EventPlayerArenaView({
   initialEventId,
 }: EventPlayerArenaViewProps) {
@@ -102,6 +111,9 @@ export default function EventPlayerArenaView({
       const apiUrl =
         process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api";
 
+      const targetOrigin = getIframeTargetOrigin();
+      if (!targetOrigin) return;
+
       win.postMessage(
         {
           type: "VOV_AUTH_INIT",
@@ -111,7 +123,7 @@ export default function EventPlayerArenaView({
           uid: currentUser?.id || "",
           username: currentUser?.username || "Chỉ Huy",
         },
-        "*"
+        targetOrigin
       );
 
       if (state) {
@@ -121,7 +133,7 @@ export default function EventPlayerArenaView({
             eventId: ev.EventId,
             spinTickets: state.SpinTickets,
           },
-          "*"
+          targetOrigin
         );
       }
     },
@@ -241,18 +253,22 @@ export default function EventPlayerArenaView({
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (!win || !currentEventId || currentSpinTickets === undefined) return;
+    const targetOrigin = getIframeTargetOrigin();
+    if (!targetOrigin) return;
     win.postMessage(
       {
         type: "VOV_TICKETS_UPDATED",
         eventId: currentEventId,
         spinTickets: currentSpinTickets,
       },
-      "*"
+      targetOrigin
     );
   }, [currentEventId, currentSpinTickets]);
 
   useEffect(() => {
     const handleMessage = (e: MessageEvent) => {
+      const expectedOrigin = getIframeTargetOrigin();
+      if (e.origin !== expectedOrigin && e.origin !== window.location.origin) return;
       const data = e.data;
       if (!data || data.source !== "VOV_EVENT_IFRAME") return;
 
@@ -398,12 +414,14 @@ export default function EventPlayerArenaView({
     const onFsChange = () => {
       const fsActive = Boolean(document.fullscreenElement);
       setIsFullscreen(fsActive);
+      const targetOrigin = getIframeTargetOrigin();
+      if (!targetOrigin) return;
       iframeRef.current?.contentWindow?.postMessage(
         {
           type: "VOV_FULLSCREEN_STATE",
           isFullscreen: fsActive,
         },
-        "*"
+        targetOrigin
       );
     };
     document.addEventListener("fullscreenchange", onFsChange);
