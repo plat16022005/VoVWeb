@@ -1966,7 +1966,7 @@ export class PlayerDataService {
         }
       }
     }
-    claimedChests.sort();
+    claimedChests.sort((a, b) => a.localeCompare(b));
 
     const progress: PlayerProgressData = {
       MaxStage: maxStage,
