@@ -9,8 +9,11 @@ import {
 import { getItemRarityMeta } from "@/services/itemConfig.service";
 import { soundEngine } from "@/services/audio.service";
 import {
+  AuditLogActorCell,
+  type AuditLogColumn,
   AuditLogFilterBar,
   AuditLogKpiGrid,
+  AuditLogTableShell,
   csvEscape,
   downloadAuditLogsCsv,
   formatAuditTimestamp,
@@ -50,6 +53,22 @@ const ACTION_CONFIG: Record<
     dotColor: "bg-purple-400",
   },
 };
+
+const FILTER_OPTIONS: { id: ActionFilter; label: string }[] = [
+  { id: "ALL", label: "Tất Cả" },
+  { id: "REVOKE_INVENTORY_ITEM", label: "Thu Hồi Một Phần" },
+  { id: "CLEAR_INVENTORY_ITEM", label: "Xóa Toàn Bộ Vật Phẩm" },
+  { id: "REVOKE_EQUIPMENT", label: "Thu Hồi Trang Bị" },
+];
+
+const TABLE_COLUMNS: AuditLogColumn[] = [
+  { label: "Thời Gian" },
+  { label: "Hành Động" },
+  { label: "Nhân Vật & Máy Chủ" },
+  { label: "Vật Phẩm & Biến Động" },
+  { label: "Lý Do & Chi Tiết" },
+  { label: "Người Thực Hiện", alignRight: true },
+];
 
 export default function PlayerDataLogsTable() {
   const [logs, setLogs] = useState<PlayerDataActivityLog[]>([]);
@@ -168,12 +187,7 @@ export default function PlayerDataLogsTable() {
       />
 
       <AuditLogFilterBar
-        filters={[
-          { id: "ALL" as ActionFilter, label: "Tất Cả" },
-          { id: "REVOKE_INVENTORY_ITEM" as ActionFilter, label: "Thu Hồi Một Phần" },
-          { id: "CLEAR_INVENTORY_ITEM" as ActionFilter, label: "Xóa Toàn Bộ Vật Phẩm" },
-          { id: "REVOKE_EQUIPMENT" as ActionFilter, label: "Thu Hồi Trang Bị" },
-        ]}
+        filters={FILTER_OPTIONS}
         activeFilter={actionFilter}
         onSelectFilter={setActionFilter}
         activeButtonClass="bg-[#3fe9d6]/20 text-[#3fe9d6] border-[#3fe9d6]/40"
@@ -185,39 +199,15 @@ export default function PlayerDataLogsTable() {
         exportDisabled={filteredLogs.length === 0}
       />
 
-      {/* Table */}
-      <div className="rounded-2xl bg-[#090d24]/90 border border-white/10 overflow-hidden">
-        {loading ? (
-          <div className="py-16 text-center space-y-3">
-            <div className="w-8 h-8 border-2 border-[#3fe9d6] border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-slate-400 uppercase tracking-widest">
-              Đang tải nhật ký kiểm toán dữ liệu &amp; túi đồ người chơi...
-            </p>
-          </div>
-        ) : filteredLogs.length === 0 ? (
-          <div className="py-16 text-center space-y-2">
-            <p className="text-sm font-bold text-white font-[family-name:var(--font-rajdhani)] uppercase">
-              Chưa Có Bản Ghi Thu Hồi Vật Phẩm Người Chơi
-            </p>
-            <p className="text-xs text-slate-400 font-sans max-w-md mx-auto">
-              Mọi thao tác xóa hoặc thu hồi vật phẩm, trang bị trong túi đồ người chơi trên các cụm máy chủ sẽ được ghi nhận tự động tại đây.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#060919]/90 border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                  <th className="py-3.5 px-4">Thời Gian</th>
-                  <th className="py-3.5 px-4">Hành Động</th>
-                  <th className="py-3.5 px-4">Nhân Vật &amp; Máy Chủ</th>
-                  <th className="py-3.5 px-4">Vật Phẩm &amp; Biến Động</th>
-                  <th className="py-3.5 px-4">Lý Do &amp; Chi Tiết</th>
-                  <th className="py-3.5 px-4 text-right">Người Thực Hiện</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-xs">
-                {filteredLogs.map((log) => {
+      <AuditLogTableShell
+        loading={loading}
+        isEmpty={filteredLogs.length === 0}
+        loadingText="Đang tải nhật ký kiểm toán dữ liệu & túi đồ người chơi..."
+        emptyTitle="Chưa Có Bản Ghi Thu Hồi Vật Phẩm Người Chơi"
+        emptyDescription="Mọi thao tác xóa hoặc thu hồi vật phẩm, trang bị trong túi đồ người chơi trên các cụm máy chủ sẽ được ghi nhận tự động tại đây."
+        columns={TABLE_COLUMNS}
+      >
+        {filteredLogs.map((log) => {
                   const actionMeta = ACTION_CONFIG[log.action] || {
                     label: log.action,
                     badgeBg: "bg-slate-500/15",
@@ -282,22 +272,14 @@ export default function PlayerDataLogsTable() {
                           {log.details}
                         </p>
                       </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="font-bold text-white">
-                          {log.performedBy}
-                        </div>
-                        <div className="text-[10px] font-mono uppercase text-amber-300/80">
-                          {log.performedByRole || "Admin"}
-                        </div>
-                      </td>
+                      <AuditLogActorCell
+                        performedBy={log.performedBy}
+                        performedByRole={log.performedByRole}
+                      />
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      </AuditLogTableShell>
     </div>
   );
 }

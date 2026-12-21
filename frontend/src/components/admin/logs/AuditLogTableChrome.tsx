@@ -173,3 +173,70 @@ export function AuditLogActorCell({
     </td>
   );
 }
+
+export interface AuditLogColumn {
+  label: string;
+  alignRight?: boolean;
+}
+
+export function AuditLogTableShell({
+  loading,
+  isEmpty,
+  spinnerBorderClass = "border-[#3fe9d6]",
+  loadingText,
+  emptyTitle,
+  emptyDescription,
+  columns,
+  children,
+}: {
+  loading: boolean;
+  isEmpty: boolean;
+  spinnerBorderClass?: string;
+  loadingText: string;
+  emptyTitle: string;
+  emptyDescription: string;
+  columns: AuditLogColumn[];
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl bg-[#090d24]/90 border border-white/10 overflow-hidden">
+      {loading ? (
+        <div className="py-16 text-center space-y-3">
+          <div
+            className={`w-8 h-8 border-2 ${spinnerBorderClass} border-t-transparent rounded-full animate-spin mx-auto`}
+          />
+          <p className="text-xs font-mono text-slate-400 uppercase tracking-widest">
+            {loadingText}
+          </p>
+        </div>
+      ) : isEmpty ? (
+        <div className="py-16 text-center space-y-2">
+          <p className="text-sm font-bold text-white font-[family-name:var(--font-rajdhani)] uppercase">
+            {emptyTitle}
+          </p>
+          <p className="text-xs text-slate-400 font-sans max-w-md mx-auto">
+            {emptyDescription}
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-[#060919]/90 border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                {columns.map((col) => (
+                  <th
+                    key={col.label}
+                    className={`py-3.5 px-4${col.alignRight ? " text-right" : ""}`}
+                  >
+                    {col.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 text-xs">{children}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

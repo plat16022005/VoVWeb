@@ -9,8 +9,11 @@ import {
 } from "@/services/mail.service";
 import { soundEngine } from "@/services/audio.service";
 import {
+  AuditLogActorCell,
+  type AuditLogColumn,
   AuditLogFilterBar,
   AuditLogKpiGrid,
+  AuditLogTableShell,
   csvEscape,
   downloadAuditLogsCsv,
   formatAuditTimestamp,
@@ -71,6 +74,23 @@ const ACTION_CONFIG: Record<
     dotColor: "bg-rose-400",
   },
 };
+
+const FILTER_OPTIONS: { id: ActionFilter; label: string }[] = [
+  { id: "ALL", label: "Tất Cả" },
+  { id: "SEND_GLOBAL_MAIL", label: "Toàn Server" },
+  { id: "SEND_PERSONAL_MAIL", label: "Cá Nhân" },
+  { id: "SEND_BULK_PERSONAL_MAIL", label: "Nhóm Cá Nhân" },
+  { id: "REVOKE_MAIL", label: "Thu Hồi" },
+  { id: "DELETE_MAIL", label: "Xóa Thư" },
+];
+
+const TABLE_COLUMNS: AuditLogColumn[] = [
+  { label: "Thời Gian" },
+  { label: "Hành Động" },
+  { label: "Thư & Đối Tượng" },
+  { label: "Chi Tiết Kiểm Toán" },
+  { label: "Người Thực Hiện", alignRight: true },
+];
 
 export default function MailLogsTable() {
   const [logs, setLogs] = useState<MailActivityLog[]>([]);
@@ -191,14 +211,7 @@ export default function MailLogsTable() {
       />
 
       <AuditLogFilterBar
-        filters={[
-          { id: "ALL" as ActionFilter, label: "Tất Cả" },
-          { id: "SEND_GLOBAL_MAIL" as ActionFilter, label: "Toàn Server" },
-          { id: "SEND_PERSONAL_MAIL" as ActionFilter, label: "Cá Nhân" },
-          { id: "SEND_BULK_PERSONAL_MAIL" as ActionFilter, label: "Nhóm Cá Nhân" },
-          { id: "REVOKE_MAIL" as ActionFilter, label: "Thu Hồi" },
-          { id: "DELETE_MAIL" as ActionFilter, label: "Xóa Thư" },
-        ]}
+        filters={FILTER_OPTIONS}
         activeFilter={actionFilter}
         onSelectFilter={setActionFilter}
         activeButtonClass="bg-emerald-500/20 text-emerald-300 border-emerald-400/40"
@@ -211,38 +224,16 @@ export default function MailLogsTable() {
         exportDisabled={filteredLogs.length === 0}
       />
 
-      {/* Table */}
-      <div className="rounded-2xl bg-[#090d24]/90 border border-white/10 overflow-hidden">
-        {loading ? (
-          <div className="py-16 text-center space-y-3">
-            <div className="w-8 h-8 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-slate-400 uppercase tracking-widest">
-              Đang tải nhật ký kiểm toán hòm thư hệ thống...
-            </p>
-          </div>
-        ) : filteredLogs.length === 0 ? (
-          <div className="py-16 text-center space-y-2">
-            <p className="text-sm font-bold text-white font-[family-name:var(--font-rajdhani)] uppercase">
-              Chưa Có Bản Ghi Nhật Ký Hòm Thư
-            </p>
-            <p className="text-xs text-slate-400 font-sans max-w-md mx-auto">
-              Mọi thao tác gửi thư toàn server, gửi quà đền bù cá nhân, thu hồi hoặc xóa thư sẽ được ghi nhận tự động tại đây.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#060919]/90 border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                  <th className="py-3.5 px-4">Thời Gian</th>
-                  <th className="py-3.5 px-4">Hành Động</th>
-                  <th className="py-3.5 px-4">Thư &amp; Đối Tượng</th>
-                  <th className="py-3.5 px-4">Chi Tiết Kiểm Toán</th>
-                  <th className="py-3.5 px-4 text-right">Người Thực Hiện</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-xs">
-                {filteredLogs.map((log) => {
+      <AuditLogTableShell
+        loading={loading}
+        isEmpty={filteredLogs.length === 0}
+        spinnerBorderClass="border-emerald-400"
+        loadingText="Đang tải nhật ký kiểm toán hòm thư hệ thống..."
+        emptyTitle="Chưa Có Bản Ghi Nhật Ký Hòm Thư"
+        emptyDescription="Mọi thao tác gửi thư toàn server, gửi quà đền bù cá nhân, thu hồi hoặc xóa thư sẽ được ghi nhận tự động tại đây."
+        columns={TABLE_COLUMNS}
+      >
+        {filteredLogs.map((log) => {
                   const actionMeta = ACTION_CONFIG[log.action] || {
                     label: log.action,
                     badgeBg: "bg-slate-500/15",
@@ -294,22 +285,14 @@ export default function MailLogsTable() {
                           {log.details}
                         </p>
                       </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="font-bold text-white font-sans">
-                          {log.performedBy}
-                        </div>
-                        <div className="text-[10px] font-mono uppercase text-amber-300/80">
-                          {log.performedByRole || "Admin"}
-                        </div>
-                      </td>
+                      <AuditLogActorCell
+                        performedBy={log.performedBy}
+                        performedByRole={log.performedByRole}
+                      />
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      </AuditLogTableShell>
     </div>
   );
 }
