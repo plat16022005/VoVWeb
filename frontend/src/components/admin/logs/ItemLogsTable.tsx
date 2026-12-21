@@ -9,6 +9,13 @@ import {
   getItemRarityMeta,
 } from "@/services/itemConfig.service";
 import { soundEngine } from "@/services/audio.service";
+import {
+  AuditLogFilterBar,
+  AuditLogKpiGrid,
+  csvEscape,
+  downloadAuditLogsCsv,
+  formatAuditTimestamp,
+} from "./AuditLogTableChrome";
 
 type ActionFilter = "ALL" | ItemLogAction;
 
@@ -113,19 +120,7 @@ export default function ItemLogsTable() {
     });
   }, [logs, searchQuery, actionFilter]);
 
-  const formatTimestamp = (tsOrIso: number | string) => {
-    if (!tsOrIso) return "N/A";
-    const d = new Date(tsOrIso);
-    if (Number.isNaN(d.getTime())) return String(tsOrIso);
-    return d.toLocaleString("vi-VN", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  };
+  const formatTimestamp = formatAuditTimestamp;
 
   const handleExportCSV = () => {
     soundEngine.playClick();
@@ -152,131 +147,50 @@ export default function ItemLogsTable() {
         formatTimestamp(log.createdAt || log.timestamp),
         actionMeta.label,
         log.itemId,
-        `"${(log.itemName || "").replace(/"/g, '""')}"`,
+        csvEscape(log.itemName),
         typeLabel,
         rarityLabel,
-        `"${(log.details || "").replace(/"/g, '""')}"`,
-        `"${(log.performedBy || "").replace(/"/g, '""')}"`,
+        csvEscape(log.details),
+        csvEscape(log.performedBy),
         log.performedByRole || "Admin",
-      ].join(",");
+      ];
     });
 
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute(
-      "download",
-      `vov_item_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadAuditLogsCsv("vov_item_audit_logs", headers, rows);
   };
 
   return (
     <div className="space-y-6">
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <div className="p-4 rounded-2xl bg-[#0b102b]/80 border border-white/10">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-            Tổng Bản Ghi
-          </p>
-          <p className="text-2xl font-bold text-white font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.total}
-          </p>
-        </div>
-        <div className="p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-300/80">
-            Khởi Tạo Vật Phẩm
-          </p>
-          <p className="text-2xl font-bold text-emerald-300 font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.created}
-          </p>
-        </div>
-        <div className="p-4 rounded-2xl bg-[#3fe9d6]/5 border border-[#3fe9d6]/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-[#3fe9d6]/80">
-            Cập Nhật Chỉ Số
-          </p>
-          <p className="text-2xl font-bold text-[#3fe9d6] font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.updated}
-          </p>
-        </div>
-        <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-amber-300/80">
-            Đồng Bộ Mẫu
-          </p>
-          <p className="text-2xl font-bold text-amber-300 font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.seeded}
-          </p>
-        </div>
-        <div className="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-rose-300/80">
-            Gỡ Bỏ Vật Phẩm
-          </p>
-          <p className="text-2xl font-bold text-rose-300 font-[family-name:var(--font-rajdhani)] mt-1">
-            {stats.deleted}
-          </p>
-        </div>
-      </div>
+      <AuditLogKpiGrid
+        items={[
+          { label: "Tổng Bản Ghi", value: stats.total, cardClassName: "bg-[#0b102b]/80 border-white/10", labelClassName: "text-slate-400", valueClassName: "text-white" },
+          { label: "Khởi Tạo Vật Phẩm", value: stats.created, cardClassName: "bg-emerald-500/5 border-emerald-500/20", labelClassName: "text-emerald-300/80", valueClassName: "text-emerald-300" },
+          { label: "Cập Nhật Chỉ Số", value: stats.updated, cardClassName: "bg-[#3fe9d6]/5 border-[#3fe9d6]/20", labelClassName: "text-[#3fe9d6]/80", valueClassName: "text-[#3fe9d6]" },
+          { label: "Đồng Bộ Mẫu", value: stats.seeded, cardClassName: "bg-amber-500/5 border-amber-500/20", labelClassName: "text-amber-300/80", valueClassName: "text-amber-300" },
+          { label: "Gỡ Bỏ Vật Phẩm", value: stats.deleted, cardClassName: "bg-rose-500/5 border-rose-500/20", labelClassName: "text-rose-300/80", valueClassName: "text-rose-300" },
+        ]}
+      />
 
-      {/* Filter & Search Bar */}
-      <div className="p-4 rounded-2xl bg-[#0b102b]/80 border border-white/10 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: "ALL", label: "Tất Cả Thao Tác" },
-              { id: "CREATE_ITEM", label: "Khởi Tạo" },
-              { id: "UPDATE_ITEM", label: "Cập Nhật" },
-              { id: "SEED_SAMPLE_ITEMS", label: "Đồng Bộ Mẫu" },
-              { id: "DELETE_ITEM", label: "Gỡ Bỏ" },
-            ] as { id: ActionFilter; label: string }[]
-          ).map((btn) => (
-            <button
-              key={btn.id}
-              type="button"
-              onClick={() => {
-                soundEngine.playClick();
-                setActionFilter(btn.id);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border ${
-                actionFilter === btn.id
-                  ? "bg-[#3fe9d6]/20 text-[#3fe9d6] border-[#3fe9d6]/40"
-                  : "bg-white/5 text-slate-400 border-white/10 hover:text-white"
-              }`}
-            >
-              {btn.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm theo mã vật phẩm, tên, người thực hiện..."
-            className="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-[#060919] border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#3fe9d6]/50 font-sans"
-          />
-          <button
-            type="button"
-            onClick={reloadLogs}
-            className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-slate-300 transition-all cursor-pointer"
-          >
-            Làm Mới
-          </button>
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            disabled={filteredLogs.length === 0}
-            className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-mono font-bold text-emerald-300 transition-all cursor-pointer disabled:opacity-40"
-          >
-            Xuất CSV
-          </button>
-        </div>
-      </div>
+      <AuditLogFilterBar
+        filters={[
+          { id: "ALL" as ActionFilter, label: "Tất Cả Thao Tác" },
+          { id: "CREATE_ITEM" as ActionFilter, label: "Khởi Tạo" },
+          { id: "UPDATE_ITEM" as ActionFilter, label: "Cập Nhật" },
+          { id: "SEED_SAMPLE_ITEMS" as ActionFilter, label: "Đồng Bộ Mẫu" },
+          { id: "DELETE_ITEM" as ActionFilter, label: "Gỡ Bỏ" },
+        ]}
+        activeFilter={actionFilter}
+        onSelectFilter={setActionFilter}
+        activeButtonClass="bg-[#3fe9d6]/20 text-[#3fe9d6] border-[#3fe9d6]/40"
+        buttonGapClass="gap-2"
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Tìm theo mã vật phẩm, tên, người thực hiện..."
+        searchFocusClass="focus:border-[#3fe9d6]/50"
+        onRefresh={reloadLogs}
+        onExportCsv={handleExportCSV}
+        exportDisabled={filteredLogs.length === 0}
+      />
 
       {/* Table */}
       <div className="rounded-2xl bg-[#090d24]/90 border border-white/10 overflow-hidden">

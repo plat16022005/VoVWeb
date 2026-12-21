@@ -1,3 +1,4 @@
+import { R2SigV4Config as R2Config } from '../../common/r2/r2-sigv4.util.js';
 import { UnityCompressionType } from './events.types.js';
 export type UnityBuildFileRole = 'loader' | 'data' | 'framework' | 'wasm' | 'html';
 export interface CreateEventMediaPresignInput {
@@ -27,13 +28,6 @@ export interface ExtractedUnityZipResult {
     totalSizeBytes: number;
     files: Record<'loader' | 'data' | 'framework' | 'wasm', ExtractedUnityBuildFile>;
 }
-interface R2Config {
-    accountId: string;
-    accessKeyId: string;
-    secretAccessKey: string;
-    bucketName: string;
-    publicUrl: string;
-}
 export declare function classifyUnityBuildFileName(rawName: string): {
     role: 'loader' | 'data' | 'framework' | 'wasm';
     buildName: string;
@@ -53,7 +47,5 @@ export declare class EventsR2Service {
         deletedKeys: string[];
         failedKeys: string[];
     }>;
-    private deleteSingleObject;
     extractUnityZipBuffer(zipBuffer: Buffer): ExtractedUnityZipResult;
 }
-export {};

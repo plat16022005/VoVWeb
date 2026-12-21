@@ -5,7 +5,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 import { BadRequestException, Injectable, InternalServerErrorException, } from '@nestjs/common';
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import { EMPTY_SHA256_HEX, createR2PresignedPutUrl, deleteR2ObjectsBatch, deleteR2SingleObject, deriveSigningKey, encodeObjectPath, encodeRfc3986, formatAmzTimestamps, sha256Hex, } from '../../common/r2/r2-sigv4.util.js';
 import { VALID_ID_REGEX } from './gacha.validation.js';
 const MAX_BANNER_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_ITEM_ICON_BYTES = 5 * 1024 * 1024;
@@ -25,41 +26,9 @@ const TRAILER_VIDEO_TYPES = {
 };
 const SAFE_UID_SEGMENT_REGEX = /^[A-Za-z0-9_-]{6,128}$/;
 const PRESIGN_EXPIRES_SECONDS = 300;
-const EMPTY_SHA256_HEX = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const SAFE_KEY_REGEX = /^banners\/[a-z0-9_]+\/[a-zA-Z0-9_.-]+$/;
 const SAFE_ITEM_KEY_REGEX = /^items\/[a-zA-Z0-9_.-]+$/;
 const SAFE_TRAILER_KEY_REGEX = /^trailers\/[a-zA-Z0-9_.-]+$/;
-function encodeRfc3986(value) {
-    return encodeURIComponent(value).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
-}
-function encodeObjectPath(key) {
-    return key
-        .split('/')
-        .filter((segment) => segment.length > 0)
-        .map((segment) => encodeRfc3986(segment))
-        .join('/');
-}
-function sha256Hex(value) {
-    return createHash('sha256').update(value).digest('hex');
-}
-function hmacSha256(key, data) {
-    return createHmac('sha256', key).update(data).digest();
-}
-function deriveSigningKey(secretAccessKey, dateStamp, region, service) {
-    const kDate = hmacSha256(`AWS4${secretAccessKey}`, dateStamp);
-    const kRegion = hmacSha256(kDate, region);
-    const kService = hmacSha256(kRegion, service);
-    return hmacSha256(kService, 'aws4_request');
-}
-function formatAmzTimestamps(date) {
-    const iso = date.toISOString();
-    const dateStamp = iso.slice(0, 10).replace(/-/g, '');
-    const timePart = iso.slice(11, 19).replace(/:/g, '');
-    return {
-        amzDate: `${dateStamp}T${timePart}Z`,
-        dateStamp,
-    };
-}
 function isSafeBannerObjectKey(key) {
     if (!key || key.includes('..') || key.startsWith('/')) {
         return false;
@@ -484,72 +453,18 @@ let GachaR2Service = class GachaR2Service {
         const config = this.getConfig();
         const suffix = validated.variant === 'tab' ? '_tab' : '';
         const key = `banners/${validated.seasonId}/${validated.bannerId}${suffix}_${Date.now()}.${validated.extension}`;
-        const host = `${config.accountId}.r2.cloudflarestorage.com`;
-        const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
-        const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
-        const region = 'auto';
-        const service = 's3';
-        const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-        const queryEntries = [
-            ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
-            ['X-Amz-Credential', `${config.accessKeyId}/${credentialScope}`],
-            ['X-Amz-Date', amzDate],
-            ['X-Amz-Expires', String(PRESIGN_EXPIRES_SECONDS)],
-            ['X-Amz-SignedHeaders', 'content-type;host'],
-        ];
-        queryEntries.sort(([a], [b]) => a.localeCompare(b));
-        const canonicalQueryString = queryEntries
-            .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
-            .join('&');
-        const canonicalHeaders = `content-type:${validated.contentType}\n` + `host:${host}\n`;
-        const canonicalRequest = [
-            'PUT',
-            canonicalUri,
-            canonicalQueryString,
-            canonicalHeaders,
-            'content-type;host',
-            'UNSIGNED-PAYLOAD',
-        ].join('\n');
-        const stringToSign = [
-            'AWS4-HMAC-SHA256',
-            amzDate,
-            credentialScope,
-            sha256Hex(canonicalRequest),
-        ].join('\n');
-        const signingKey = deriveSigningKey(config.secretAccessKey, dateStamp, region, service);
-        const signature = createHmac('sha256', signingKey)
-            .update(stringToSign)
-            .digest('hex');
-        const uploadUrl = `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`;
-        const publicUrl = `${config.publicUrl}/${key}`;
-        return {
-            uploadUrl,
-            publicUrl,
+        return createR2PresignedPutUrl(config, {
             key,
             contentType: validated.contentType,
             expiresInSeconds: PRESIGN_EXPIRES_SECONDS,
-        };
+        });
     }
     async deleteBannerObjects(keys) {
-        const uniqueSafeKeys = Array.from(new Set(keys
-            .map((k) => (typeof k === 'string' ? k.trim() : ''))
-            .filter((k) => isSafeBannerObjectKey(k))));
-        if (uniqueSafeKeys.length === 0) {
+        const safeKeys = [...new Set(keys.filter((key) => isSafeBannerObjectKey(key)))];
+        if (safeKeys.length === 0) {
             return { deletedKeys: [], failedKeys: [] };
         }
-        const config = this.getConfig();
-        const deletedKeys = [];
-        const failedKeys = [];
-        for (const key of uniqueSafeKeys) {
-            try {
-                await this.deleteSingleObject(config, key);
-                deletedKeys.push(key);
-            }
-            catch {
-                failedKeys.push(key);
-            }
-        }
-        return { deletedKeys, failedKeys };
+        return deleteR2ObjectsBatch(this.getConfig(), safeKeys, isSafeBannerObjectKey);
     }
     validateItemIconUploadInput(input) {
         const rawItemId = (input.itemId ?? '').trim().toLowerCase();
@@ -596,115 +511,21 @@ let GachaR2Service = class GachaR2Service {
         const validated = this.validateItemIconUploadInput(input);
         const config = this.getConfig();
         const key = `items/${validated.itemIdSlug}_${Date.now()}.${validated.extension}`;
-        const host = `${config.accountId}.r2.cloudflarestorage.com`;
-        const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
-        const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
-        const region = 'auto';
-        const service = 's3';
-        const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-        const queryEntries = [
-            ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
-            ['X-Amz-Credential', `${config.accessKeyId}/${credentialScope}`],
-            ['X-Amz-Date', amzDate],
-            ['X-Amz-Expires', String(PRESIGN_EXPIRES_SECONDS)],
-            ['X-Amz-SignedHeaders', 'content-type;host'],
-        ];
-        queryEntries.sort(([a], [b]) => a.localeCompare(b));
-        const canonicalQueryString = queryEntries
-            .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
-            .join('&');
-        const canonicalHeaders = `content-type:${validated.contentType}\n` + `host:${host}\n`;
-        const canonicalRequest = [
-            'PUT',
-            canonicalUri,
-            canonicalQueryString,
-            canonicalHeaders,
-            'content-type;host',
-            'UNSIGNED-PAYLOAD',
-        ].join('\n');
-        const stringToSign = [
-            'AWS4-HMAC-SHA256',
-            amzDate,
-            credentialScope,
-            sha256Hex(canonicalRequest),
-        ].join('\n');
-        const signingKey = deriveSigningKey(config.secretAccessKey, dateStamp, region, service);
-        const signature = createHmac('sha256', signingKey)
-            .update(stringToSign)
-            .digest('hex');
-        const uploadUrl = `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`;
-        const publicUrl = `${config.publicUrl}/${key}`;
-        return {
-            uploadUrl,
-            publicUrl,
+        return createR2PresignedPutUrl(config, {
             key,
             contentType: validated.contentType,
             expiresInSeconds: PRESIGN_EXPIRES_SECONDS,
-        };
+        });
     }
     async deleteItemIconObjects(keys) {
-        const uniqueSafeKeys = Array.from(new Set(keys
-            .map((k) => (typeof k === 'string' ? k.trim() : ''))
-            .filter((k) => isSafeItemObjectKey(k))));
-        if (uniqueSafeKeys.length === 0) {
+        const safeKeys = [...new Set(keys.filter((key) => isSafeItemObjectKey(key)))];
+        if (safeKeys.length === 0) {
             return { deletedKeys: [], failedKeys: [] };
         }
-        const config = this.getConfig();
-        const deletedKeys = [];
-        const failedKeys = [];
-        for (const key of uniqueSafeKeys) {
-            try {
-                await this.deleteSingleObject(config, key);
-                deletedKeys.push(key);
-            }
-            catch {
-                failedKeys.push(key);
-            }
-        }
-        return { deletedKeys, failedKeys };
+        return deleteR2ObjectsBatch(this.getConfig(), safeKeys, isSafeItemObjectKey);
     }
     async deleteSingleObject(config, key) {
-        const host = `${config.accountId}.r2.cloudflarestorage.com`;
-        const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
-        const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
-        const region = 'auto';
-        const service = 's3';
-        const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-        const canonicalHeaders = `host:${host}\n` +
-            `x-amz-content-sha256:${EMPTY_SHA256_HEX}\n` +
-            `x-amz-date:${amzDate}\n`;
-        const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-        const canonicalRequest = [
-            'DELETE',
-            canonicalUri,
-            '',
-            canonicalHeaders,
-            signedHeaders,
-            EMPTY_SHA256_HEX,
-        ].join('\n');
-        const stringToSign = [
-            'AWS4-HMAC-SHA256',
-            amzDate,
-            credentialScope,
-            sha256Hex(canonicalRequest),
-        ].join('\n');
-        const signingKey = deriveSigningKey(config.secretAccessKey, dateStamp, region, service);
-        const signature = createHmac('sha256', signingKey)
-            .update(stringToSign)
-            .digest('hex');
-        const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, ` +
-            `SignedHeaders=${signedHeaders}, Signature=${signature}`;
-        const response = await fetch(`https://${host}${canonicalUri}`, {
-            method: 'DELETE',
-            headers: {
-                'x-amz-content-sha256': EMPTY_SHA256_HEX,
-                'x-amz-date': amzDate,
-                Authorization: authorization,
-            },
-        });
-        if (!response.ok && response.status !== 404) {
-            throw new Error(`R2 delete failed with HTTP ${response.status}`);
-        }
+        return deleteR2SingleObject(config, key);
     }
     createTicketImagePresignUrl(uid, input) {
         if (!SAFE_UID_SEGMENT_REGEX.test(uid)) {
@@ -733,47 +554,11 @@ let GachaR2Service = class GachaR2Service {
         }
         const config = this.getConfig();
         const key = `tickets/${uid}/${Date.now()}_${randomBytes(4).toString('hex')}.${extension}`;
-        const host = `${config.accountId}.r2.cloudflarestorage.com`;
-        const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
-        const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
-        const region = 'auto';
-        const service = 's3';
-        const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-        const queryEntries = [
-            ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
-            ['X-Amz-Credential', `${config.accessKeyId}/${credentialScope}`],
-            ['X-Amz-Date', amzDate],
-            ['X-Amz-Expires', String(PRESIGN_EXPIRES_SECONDS)],
-            ['X-Amz-SignedHeaders', 'content-type;host'],
-        ];
-        queryEntries.sort(([a], [b]) => a.localeCompare(b));
-        const canonicalQueryString = queryEntries
-            .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
-            .join('&');
-        const canonicalRequest = [
-            'PUT',
-            canonicalUri,
-            canonicalQueryString,
-            `content-type:${rawType}\nhost:${host}\n`,
-            'content-type;host',
-            'UNSIGNED-PAYLOAD',
-        ].join('\n');
-        const stringToSign = [
-            'AWS4-HMAC-SHA256',
-            amzDate,
-            credentialScope,
-            sha256Hex(canonicalRequest),
-        ].join('\n');
-        const signature = createHmac('sha256', deriveSigningKey(config.secretAccessKey, dateStamp, region, service))
-            .update(stringToSign)
-            .digest('hex');
-        return {
-            uploadUrl: `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`,
-            publicUrl: `${config.publicUrl}/${key}`,
+        return createR2PresignedPutUrl(config, {
             key,
             contentType: rawType,
             expiresInSeconds: PRESIGN_EXPIRES_SECONDS,
-        };
+        });
     }
     isOwnTicketImageUrl(uid, url) {
         if (!SAFE_UID_SEGMENT_REGEX.test(uid) || typeof url !== 'string') {
@@ -808,47 +593,11 @@ let GachaR2Service = class GachaR2Service {
         }
         const config = this.getConfig();
         const key = `trailers/trailer_${Date.now()}_${randomBytes(4).toString('hex')}.${extension}`;
-        const host = `${config.accountId}.r2.cloudflarestorage.com`;
-        const canonicalUri = `/${encodeRfc3986(config.bucketName)}/${encodeObjectPath(key)}`;
-        const { amzDate, dateStamp } = formatAmzTimestamps(new Date());
-        const region = 'auto';
-        const service = 's3';
-        const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-        const queryEntries = [
-            ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
-            ['X-Amz-Credential', `${config.accessKeyId}/${credentialScope}`],
-            ['X-Amz-Date', amzDate],
-            ['X-Amz-Expires', String(TRAILER_PRESIGN_EXPIRES_SECONDS)],
-            ['X-Amz-SignedHeaders', 'content-type;host'],
-        ];
-        queryEntries.sort(([a], [b]) => a.localeCompare(b));
-        const canonicalQueryString = queryEntries
-            .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
-            .join('&');
-        const canonicalRequest = [
-            'PUT',
-            canonicalUri,
-            canonicalQueryString,
-            `content-type:${rawType}\nhost:${host}\n`,
-            'content-type;host',
-            'UNSIGNED-PAYLOAD',
-        ].join('\n');
-        const stringToSign = [
-            'AWS4-HMAC-SHA256',
-            amzDate,
-            credentialScope,
-            sha256Hex(canonicalRequest),
-        ].join('\n');
-        const signature = createHmac('sha256', deriveSigningKey(config.secretAccessKey, dateStamp, region, service))
-            .update(stringToSign)
-            .digest('hex');
-        return {
-            uploadUrl: `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`,
-            publicUrl: `${config.publicUrl}/${key}`,
+        return createR2PresignedPutUrl(config, {
             key,
             contentType: rawType,
             expiresInSeconds: TRAILER_PRESIGN_EXPIRES_SECONDS,
-        };
+        });
     }
     async deleteTrailerObjectByUrl(url) {
         if (typeof url !== 'string' || !url.trim())
