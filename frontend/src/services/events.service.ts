@@ -360,6 +360,9 @@ async function extractZipEntryBlob(
 
 class EventsServiceClient {
   async getOptionalAuthToken(): Promise<string> {
+    if (auth && typeof auth.authStateReady === "function") {
+      await auth.authStateReady();
+    }
     const currentUser = auth?.currentUser;
     if (!currentUser) return "";
     try {

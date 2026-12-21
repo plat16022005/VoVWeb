@@ -95,6 +95,9 @@ export class GachaApiError extends Error {
 
 class GachaService {
   private async getAuthToken(): Promise<string> {
+    if (auth && typeof auth.authStateReady === "function") {
+      await auth.authStateReady();
+    }
     const currentUser = auth?.currentUser;
     if (!currentUser) {
       throw new GachaApiError(

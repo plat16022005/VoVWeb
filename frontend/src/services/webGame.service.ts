@@ -113,6 +113,9 @@ export function getWebGameLogActionMeta(action: WebGameLogAction): {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (auth && typeof auth.authStateReady === "function") {
+    await auth.authStateReady();
+  }
   const token = await auth?.currentUser?.getIdToken();
   const response = await fetch(`${API_BASE_URL}/web-game${path}`, {
     ...init,

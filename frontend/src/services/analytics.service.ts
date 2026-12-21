@@ -532,6 +532,9 @@ export interface AnalyticsDatabaseUsageResponse {
 }
 
 async function getBearerHeaders(): Promise<Record<string, string>> {
+  if (auth && typeof auth.authStateReady === "function") {
+    await auth.authStateReady();
+  }
   const user = auth?.currentUser;
   if (!user) {
     throw new Error("Vui lòng đăng nhập tài khoản quản trị để xem thống kê.");
