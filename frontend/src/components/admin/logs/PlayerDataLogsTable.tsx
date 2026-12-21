@@ -10,13 +10,13 @@ import { getItemRarityMeta } from "@/services/itemConfig.service";
 import { soundEngine } from "@/services/audio.service";
 import {
   AuditLogActorCell,
-  type AuditLogColumn,
   AuditLogFilterBar,
   AuditLogKpiGrid,
   AuditLogTableShell,
   csvEscape,
   downloadAuditLogsCsv,
   formatAuditTimestamp,
+  parseFilterOptions,
 } from "./AuditLogTableChrome";
 
 type ActionFilter = "ALL" | PlayerDataLogAction;
@@ -54,20 +54,17 @@ const ACTION_CONFIG: Record<
   },
 };
 
-const FILTER_OPTIONS: { id: ActionFilter; label: string }[] = [
-  { id: "ALL", label: "Tất Cả" },
-  { id: "REVOKE_INVENTORY_ITEM", label: "Thu Hồi Một Phần" },
-  { id: "CLEAR_INVENTORY_ITEM", label: "Xóa Toàn Bộ Vật Phẩm" },
-  { id: "REVOKE_EQUIPMENT", label: "Thu Hồi Trang Bị" },
-];
+const FILTER_OPTIONS = parseFilterOptions<ActionFilter>(
+  "ALL:Tất Cả|REVOKE_INVENTORY_ITEM:Thu Hồi Một Phần|CLEAR_INVENTORY_ITEM:Xóa Toàn Bộ Vật Phẩm|REVOKE_EQUIPMENT:Thu Hồi Trang Bị"
+);
 
-const TABLE_COLUMNS: AuditLogColumn[] = [
-  { label: "Thời Gian" },
-  { label: "Hành Động" },
-  { label: "Nhân Vật & Máy Chủ" },
-  { label: "Vật Phẩm & Biến Động" },
-  { label: "Lý Do & Chi Tiết" },
-  { label: "Người Thực Hiện", alignRight: true },
+const TABLE_COLUMNS = [
+  "Thời Gian",
+  "Hành Động",
+  "Nhân Vật & Máy Chủ",
+  "Vật Phẩm & Biến Động",
+  "Lý Do & Chi Tiết",
+  "Người Thực Hiện",
 ];
 
 export default function PlayerDataLogsTable() {
@@ -206,6 +203,7 @@ export default function PlayerDataLogsTable() {
         emptyTitle="Chưa Có Bản Ghi Thu Hồi Vật Phẩm Người Chơi"
         emptyDescription="Mọi thao tác xóa hoặc thu hồi vật phẩm, trang bị trong túi đồ người chơi trên các cụm máy chủ sẽ được ghi nhận tự động tại đây."
         columns={TABLE_COLUMNS}
+        alignLastRight
       >
         {filteredLogs.map((log) => {
                   const actionMeta = ACTION_CONFIG[log.action] || {

@@ -10,13 +10,13 @@ import {
 import { soundEngine } from "@/services/audio.service";
 import {
   AuditLogActorCell,
-  type AuditLogColumn,
   AuditLogFilterBar,
   AuditLogKpiGrid,
   AuditLogTableShell,
   csvEscape,
   downloadAuditLogsCsv,
   formatAuditTimestamp,
+  parseFilterOptions,
 } from "./AuditLogTableChrome";
 
 type ActionFilter = "ALL" | MailLogAction;
@@ -75,21 +75,16 @@ const ACTION_CONFIG: Record<
   },
 };
 
-const FILTER_OPTIONS: { id: ActionFilter; label: string }[] = [
-  { id: "ALL", label: "Tất Cả" },
-  { id: "SEND_GLOBAL_MAIL", label: "Toàn Server" },
-  { id: "SEND_PERSONAL_MAIL", label: "Cá Nhân" },
-  { id: "SEND_BULK_PERSONAL_MAIL", label: "Nhóm Cá Nhân" },
-  { id: "REVOKE_MAIL", label: "Thu Hồi" },
-  { id: "DELETE_MAIL", label: "Xóa Thư" },
-];
+const FILTER_OPTIONS = parseFilterOptions<ActionFilter>(
+  "ALL:Tất Cả|SEND_GLOBAL_MAIL:Toàn Server|SEND_PERSONAL_MAIL:Cá Nhân|SEND_BULK_PERSONAL_MAIL:Nhóm Cá Nhân|REVOKE_MAIL:Thu Hồi|DELETE_MAIL:Xóa Thư"
+);
 
-const TABLE_COLUMNS: AuditLogColumn[] = [
-  { label: "Thời Gian" },
-  { label: "Hành Động" },
-  { label: "Thư & Đối Tượng" },
-  { label: "Chi Tiết Kiểm Toán" },
-  { label: "Người Thực Hiện", alignRight: true },
+const TABLE_COLUMNS = [
+  "Thời Gian",
+  "Hành Động",
+  "Thư & Đối Tượng",
+  "Chi Tiết Kiểm Toán",
+  "Người Thực Hiện",
 ];
 
 export default function MailLogsTable() {
@@ -232,6 +227,7 @@ export default function MailLogsTable() {
         emptyTitle="Chưa Có Bản Ghi Nhật Ký Hòm Thư"
         emptyDescription="Mọi thao tác gửi thư toàn server, gửi quà đền bù cá nhân, thu hồi hoặc xóa thư sẽ được ghi nhận tự động tại đây."
         columns={TABLE_COLUMNS}
+        alignLastRight
       >
         {filteredLogs.map((log) => {
                   const actionMeta = ACTION_CONFIG[log.action] || {

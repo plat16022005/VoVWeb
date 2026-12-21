@@ -44,49 +44,44 @@ interface LogCategoryGroup {
   }[];
 }
 
-const makeTab = (
-  id: ActiveLogTab,
-  label: string,
-  badge: string,
-  description: string
-) => ({ id, label, badge, description });
+const LOG_GROUP_NAMES = [
+  "Người Dùng & Quyền Hạn",
+  "Nội Dung & Pháp Lý",
+  "Dữ Liệu Game & Chiến Binh",
+  "Hạ Tầng & Hỗ Trợ Người Chơi",
+] as const;
 
-const LOG_CATEGORIES: LogCategoryGroup[] = [
-  {
-    groupName: "Người Dùng & Quyền Hạn",
-    tabs: [
-      makeTab("accounts", "Quản Lý Tài Khoản", "User Audit", "Khóa vi phạm, mở khóa, reset pass, đổi vai trò người chơi"),
-    ],
-  },
-  {
-    groupName: "Nội Dung & Pháp Lý",
-    tabs: [
-      makeTab("terms", "Điều Khoản Dịch Vụ", "Terms Audit", "Xuất bản phiên bản điều khoản, số lượng mục quy định"),
-      makeTab("policy", "Chính Sách Bảo Mật", "Policy Audit", "Sửa đổi chính sách dữ liệu, bảo mật và quyền riêng tư"),
-      makeTab("blogs", "Quản Lý Blog & Tin Tức", "Blog Audit", "Thao tác tạo, sửa, xuất bản, gỡ và xóa bài viết tin tức"),
-    ],
-  },
-  {
-    groupName: "Dữ Liệu Game & Chiến Binh",
-    tabs: [
-      makeTab("gamedata", "Dữ Liệu Game", "Game Data Audit", "Thao tác khởi tạo, sửa chỉ số, cập nhật hồ sơ & xóa nhân vật"),
-      makeTab("gacha", "Banner Gacha", "Gacha Audit", "Tạo mùa, kích hoạt mùa, cấu hình tỷ lệ quay, Pity & pool Banner Gacha"),
-      makeTab("items", "Kho Vật Phẩm & Trang Bị", "Item Audit", "Khởi tạo, điều chỉnh chỉ số trang bị, đồng bộ mẫu & gỡ bỏ vật phẩm game"),
-      makeTab("events", "Sự Kiện & Minigame", "Event Audit", "Tạo sự kiện, tải bản build Unity (.zip), cập nhật layout (.html) & phần thưởng"),
-      makeTab("giftcodes", "Mã Quà Tặng (Giftcode)", "Giftcode Audit", "Tạo mã quà tặng, sinh lô hàng loạt, cấu hình gói thưởng, khóa & xóa mã"),
-    ],
-  },
-  {
-    groupName: "Hạ Tầng & Hỗ Trợ Người Chơi",
-    tabs: [
-      makeTab("servers", "Hạ Tầng & Máy Chủ", "Server Audit", "Bảo trì toàn cục hệ thống, cấu hình bảo trì từng cụm server"),
-      makeTab("webgame", "Game WebGL", "WebGL Audit", "Lịch sử tải lên, kích hoạt phát hành bản build Unity WebGL & các bản lưu trước đây"),
-      makeTab("mail", "Hòm Thư & Hỗ Trợ Người Chơi", "Mailbox Audit", "Gửi thư toàn server, đền bù báo lỗi cá nhân, đính kèm quà & thu hồi thư"),
-      makeTab("playerdata", "Dữ Liệu & Túi Đồ Người Chơi", "Inventory Audit", "Kiểm tra túi đồ, thu hồi và xóa vật phẩm / trang bị của người chơi theo máy chủ"),
-      makeTab("tickets", "Phiếu Báo Lỗi & Hỗ Trợ", "Ticket Audit", "Tiếp nhận, đổi ưu tiên, chuyển giao, xử lý và đóng phiếu hỗ trợ của người chơi"),
-    ],
-  },
-];
+const LOG_TAB_SPEC = `
+0|accounts|Quản Lý Tài Khoản|User Audit|Khóa vi phạm, mở khóa, reset pass, đổi vai trò người chơi
+1|terms|Điều Khoản Dịch Vụ|Terms Audit|Xuất bản phiên bản điều khoản, số lượng mục quy định
+1|policy|Chính Sách Bảo Mật|Policy Audit|Sửa đổi chính sách dữ liệu, bảo mật và quyền riêng tư
+1|blogs|Quản Lý Blog & Tin Tức|Blog Audit|Thao tác tạo, sửa, xuất bản, gỡ và xóa bài viết tin tức
+2|gamedata|Dữ Liệu Game|Game Data Audit|Thao tác khởi tạo, sửa chỉ số, cập nhật hồ sơ & xóa nhân vật
+2|gacha|Banner Gacha|Gacha Audit|Tạo mùa, kích hoạt mùa, cấu hình tỷ lệ quay, Pity & pool Banner Gacha
+2|items|Kho Vật Phẩm & Trang Bị|Item Audit|Khởi tạo, điều chỉnh chỉ số trang bị, đồng bộ mẫu & gỡ bỏ vật phẩm game
+2|events|Sự Kiện & Minigame|Event Audit|Tạo sự kiện, tải bản build Unity (.zip), cập nhật layout (.html) & phần thưởng
+2|giftcodes|Mã Quà Tặng (Giftcode)|Giftcode Audit|Tạo mã quà tặng, sinh lô hàng loạt, cấu hình gói thưởng, khóa & xóa mã
+3|servers|Hạ Tầng & Máy Chủ|Server Audit|Bảo trì toàn cục hệ thống, cấu hình bảo trì từng cụm server
+3|webgame|Game WebGL|WebGL Audit|Lịch sử tải lên, kích hoạt phát hành bản build Unity WebGL & các bản lưu trước đây
+3|mail|Hòm Thư & Hỗ Trợ Người Chơi|Mailbox Audit|Gửi thư toàn server, đền bù báo lỗi cá nhân, đính kèm quà & thu hồi thư
+3|playerdata|Dữ Liệu & Túi Đồ Người Chơi|Inventory Audit|Kiểm tra túi đồ, thu hồi và xóa vật phẩm / trang bị của người chơi theo máy chủ
+3|tickets|Phiếu Báo Lỗi & Hỗ Trợ|Ticket Audit|Tiếp nhận, đổi ưu tiên, chuyển giao, xử lý và đóng phiếu hỗ trợ của người chơi
+`.trim();
+
+const LOG_CATEGORIES: LogCategoryGroup[] = LOG_GROUP_NAMES.map((groupName) => ({
+  groupName,
+  tabs: [],
+}));
+
+for (const line of LOG_TAB_SPEC.split("\n")) {
+  const [groupIdx, id, label, badge, description] = line.split("|");
+  LOG_CATEGORIES[Number(groupIdx)].tabs.push({
+    id: id as ActiveLogTab,
+    label,
+    badge,
+    description,
+  });
+}
 
 const ALL_LOG_TABS = LOG_CATEGORIES.flatMap((c) => c.tabs);
 

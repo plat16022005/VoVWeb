@@ -10,13 +10,13 @@ import {
 import { soundEngine } from "@/services/audio.service";
 import {
   AuditLogActorCell,
-  type AuditLogColumn,
   AuditLogFilterBar,
   AuditLogKpiGrid,
   AuditLogTableShell,
   csvEscape,
   downloadAuditLogsCsv,
   formatAuditTimestamp,
+  parseFilterOptions,
 } from "./AuditLogTableChrome";
 
 type ActionFilter = "ALL" | GiftcodeLogAction;
@@ -75,23 +75,17 @@ const ACTION_CONFIG: Record<
   },
 };
 
-const FILTER_OPTIONS: { id: ActionFilter; label: string }[] = [
-  { id: "ALL", label: "Tất Cả" },
-  { id: "CREATE_GIFTCODE", label: "Tạo Mã" },
-  { id: "CREATE_BATCH_GIFTCODES", label: "Sinh Lô" },
-  { id: "UPDATE_GIFTCODE", label: "Cập Nhật" },
-  { id: "ACTIVATE_GIFTCODE", label: "Mở Khóa" },
-  { id: "DEACTIVATE_GIFTCODE", label: "Tạm Khóa" },
-  { id: "DELETE_GIFTCODE", label: "Xóa Mã" },
-];
+const FILTER_OPTIONS = parseFilterOptions<ActionFilter>(
+  "ALL:Tất Cả|CREATE_GIFTCODE:Tạo Mã|CREATE_BATCH_GIFTCODES:Sinh Lô|UPDATE_GIFTCODE:Cập Nhật|ACTIVATE_GIFTCODE:Mở Khóa|DEACTIVATE_GIFTCODE:Tạm Khóa|DELETE_GIFTCODE:Xóa Mã"
+);
 
-const TABLE_COLUMNS: AuditLogColumn[] = [
-  { label: "Thời Gian" },
-  { label: "Hành Động" },
-  { label: "Mã / Chiến Dịch" },
-  { label: "Loại Mã" },
-  { label: "Chi Tiết Kiểm Toán" },
-  { label: "Người Thực Hiện", alignRight: true },
+const TABLE_COLUMNS = [
+  "Thời Gian",
+  "Hành Động",
+  "Mã / Chiến Dịch",
+  "Loại Mã",
+  "Chi Tiết Kiểm Toán",
+  "Người Thực Hiện",
 ];
 
 export default function GiftcodeLogsTable() {
@@ -228,6 +222,7 @@ export default function GiftcodeLogsTable() {
         emptyTitle="Chưa Có Bản Ghi Nhật Ký Mã Quà Tặng"
         emptyDescription="Toàn bộ thao tác tạo mã, sinh lô hàng loạt, sửa gói thưởng, khóa khẩn cấp và xóa mã quà tặng sẽ được ghi nhận tự động tại đây."
         columns={TABLE_COLUMNS}
+        alignLastRight
       >
         {filteredLogs.map((log) => {
                   const actionMeta = ACTION_CONFIG[log.action] || {

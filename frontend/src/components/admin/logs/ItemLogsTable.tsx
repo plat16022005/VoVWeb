@@ -11,13 +11,13 @@ import {
 import { soundEngine } from "@/services/audio.service";
 import {
   AuditLogActorCell,
-  type AuditLogColumn,
   AuditLogFilterBar,
   AuditLogKpiGrid,
   AuditLogTableShell,
   csvEscape,
   downloadAuditLogsCsv,
   formatAuditTimestamp,
+  parseFilterOptions,
 } from "./AuditLogTableChrome";
 
 type ActionFilter = "ALL" | ItemLogAction;
@@ -62,21 +62,17 @@ const ACTION_CONFIG: Record<
   },
 };
 
-const FILTER_OPTIONS: { id: ActionFilter; label: string }[] = [
-  { id: "ALL", label: "Tất Cả Thao Tác" },
-  { id: "CREATE_ITEM", label: "Khởi Tạo" },
-  { id: "UPDATE_ITEM", label: "Cập Nhật" },
-  { id: "SEED_SAMPLE_ITEMS", label: "Đồng Bộ Mẫu" },
-  { id: "DELETE_ITEM", label: "Gỡ Bỏ" },
-];
+const FILTER_OPTIONS = parseFilterOptions<ActionFilter>(
+  "ALL:Tất Cả Thao Tác|CREATE_ITEM:Khởi Tạo|UPDATE_ITEM:Cập Nhật|SEED_SAMPLE_ITEMS:Đồng Bộ Mẫu|DELETE_ITEM:Gỡ Bỏ"
+);
 
-const TABLE_COLUMNS: AuditLogColumn[] = [
-  { label: "Thời Gian" },
-  { label: "Hành Động" },
-  { label: "Vật Phẩm Tác Động" },
-  { label: "Phân Loại & Phẩm Chất" },
-  { label: "Chi Tiết Kiểm Toán" },
-  { label: "Người Thực Hiện", alignRight: true },
+const TABLE_COLUMNS = [
+  "Thời Gian",
+  "Hành Động",
+  "Vật Phẩm Tác Động",
+  "Phân Loại & Phẩm Chất",
+  "Chi Tiết Kiểm Toán",
+  "Người Thực Hiện",
 ];
 
 export default function ItemLogsTable() {
@@ -213,6 +209,7 @@ export default function ItemLogsTable() {
         emptyTitle="Chưa Có Bản Ghi Nhật Ký Vật Phẩm"
         emptyDescription="Mọi thao tác thêm mới, chỉnh sửa chỉ số trang bị, đồng bộ mẫu hoặc xóa vật phẩm sẽ được hệ thống ghi nhận tự động tại đây."
         columns={TABLE_COLUMNS}
+        alignLastRight
       >
         {filteredLogs.map((log) => {
                   const actionMeta = ACTION_CONFIG[log.action] || {

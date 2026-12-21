@@ -174,6 +174,18 @@ export function AuditLogActorCell({
   );
 }
 
+export function parseFilterOptions<T extends string>(
+  spec: string
+): { id: T; label: string }[] {
+  return spec.split("|").map((entry) => {
+    const colonIdx = entry.indexOf(":");
+    return {
+      id: entry.slice(0, colonIdx) as T,
+      label: entry.slice(colonIdx + 1),
+    };
+  });
+}
+
 export interface AuditLogColumn {
   label: string;
   alignRight?: boolean;
@@ -187,6 +199,7 @@ export function AuditLogTableShell({
   emptyTitle,
   emptyDescription,
   columns,
+  alignLastRight = false,
   children,
 }: {
   loading: boolean;
@@ -195,7 +208,8 @@ export function AuditLogTableShell({
   loadingText: string;
   emptyTitle: string;
   emptyDescription: string;
-  columns: AuditLogColumn[];
+  columns: readonly (string | AuditLogColumn)[];
+  alignLastRight?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -223,14 +237,21 @@ export function AuditLogTableShell({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#060919]/90 border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                {columns.map((col) => (
-                  <th
-                    key={col.label}
-                    className={`py-3.5 px-4${col.alignRight ? " text-right" : ""}`}
-                  >
-                    {col.label}
-                  </th>
-                ))}
+                {columns.map((col, idx) => {
+                  const label = typeof col === "string" ? col : col.label;
+                  const isRight =
+                    typeof col === "string"
+                      ? alignLastRight && idx === columns.length - 1
+                      : Boolean(col.alignRight);
+                  return (
+                    <th
+                      key={label}
+                      className={`py-3.5 px-4${isRight ? " text-right" : ""}`}
+                    >
+                      {label}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 text-xs">{children}</tbody>
